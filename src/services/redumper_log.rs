@@ -561,7 +561,9 @@ fn dvdkey_protection(lines: &[&str]) -> Option<Vec<String>> {
             let Some((name, key)) = trimmed.split_once(':') else {
                 continue;
             };
-            let Some(key) = normalized_dvd_key(key) else {
+            let not_available = key.trim().eq_ignore_ascii_case("N/A");
+            let Some(key) = normalized_dvd_key(key).or(not_available.then(|| "N/A".to_owned()))
+            else {
                 continue;
             };
             let name = name.trim();
@@ -1203,6 +1205,7 @@ copyright:
   region management information: 1
   disc key: 0A:15:22:1E:B0
   title keys:
+    VIDEO_TS.VOB: N/A
     VTS_01_0.VOB: C7:DC:7C:E9:99
     VTS_01_1.VOB: C7:DC:7C:E9:99
     VTS_01_2.VOB: C7:DC:7C:E9:99
@@ -1219,6 +1222,7 @@ copyright:
             Some(
                 "Region: 1\n\
 Copyright Protection System Type: CSS/CPPM\n\
+VIDEO_TS.VOB Title Key: N/A\n\
 VTS_01_0.VOB Title Key: C7 DC 7C E9 99\n\
 VTS_01_1.VOB Title Key: C7 DC 7C E9 99\n\
 VTS_01_2.VOB Title Key: C7 DC 7C E9 99\n\

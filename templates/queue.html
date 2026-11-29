@@ -99,7 +99,7 @@
         <tbody>
             {% for entry in entries %}
             <tr{% if self.can_open_entry(entry) %} class="clickable-row" data-href="/queue/{{ entry.id }}" tabindex="0" role="link"{% endif %}>
-                <td class="date-col">{{ entry.date_at.format("%Y-%m-%d %H:%M UTC") }}</td>
+                <td class="date-col">{% if self.can_open_entry(entry) %}<a href="/queue/{{ entry.id }}">{{ entry.date_at.format("%Y-%m-%d %H:%M UTC") }}</a>{% else %}{{ entry.date_at.format("%Y-%m-%d %H:%M UTC") }}{% endif %}</td>
                 <td class="type-col"><span class="{{ self.type_icon_class(entry) }}" role="img" aria-label="{{ self.type_icon_label(entry) }}" title="{{ self.type_icon_label(entry) }}"></span></td>
                 <td class="region-col"><span class="region-flags">{% for rf in entry.region_flags %}<img class="flag-icon" src="/static/flags/{{ rf.code }}.svg" title="{{ rf.name }}" alt="{{ rf.name }}">{% endfor %}</span></td>
                 <td class="submission-title-col">{% if self.can_open_entry(entry) %}<a href="/queue/{{ entry.id }}">{{ entry.title }}</a>{% else %}{{ entry.title }}{% endif %}</td>
