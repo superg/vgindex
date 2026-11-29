@@ -1265,7 +1265,11 @@ function renderLayerbreaks() {
         input.type = 'text';
         input.name = 'layerbreak';
         input.value = (typeof LAYERBREAKS !== 'undefined' && LAYERBREAKS[i]) ? LAYERBREAKS[i] : '';
-        input.addEventListener('input', updatePicLayerbreakHint);
+        input.setAttribute('data-layerbreak-index', String(i));
+        input.addEventListener('input', function () {
+            LAYERBREAKS[Number(this.getAttribute('data-layerbreak-index'))] = this.value;
+            updatePicLayerbreakHint();
+        });
         container.appendChild(input);
     }
     if (hint) container.appendChild(hint);
@@ -1656,6 +1660,12 @@ function applyDumpLogJsonField(name, value, replace) {
             if (!value.length || controls.some(function (item) { return item.checked; })) return 0;
             return value.reduce(function (applied, item) {
                 return applied + applyDumpLogJsonScalar(item, true, controls);
+            }, 0);
+        }
+        if (name === 'layerbreak' && controls.length > 1) {
+            return value.reduce(function (applied, item, index) {
+                if (index >= controls.length) return applied;
+                return applied + applyDumpLogJsonScalar(item, replace, [controls[index]]);
             }, 0);
         }
         if (value.length !== 1) return 0;
