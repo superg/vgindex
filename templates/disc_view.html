@@ -55,8 +55,8 @@
             {% if !internal_serial.is_empty() %}
             <tr><td><strong>Internal Serial</strong></td><td>{{ internal_serial }}</td></tr>
             {% endif %}
-            {% if show_edition && !edition.is_empty() %}
-            <tr><td><strong>{% if edition_count == 1 %}Edition{% else %}Editions{% endif %}</strong></td><td class="disc-edition-cell"><span class="disc-edition-value">{{ edition|safe }}</span></td></tr>
+            {% if show_edition && !editions.is_empty() %}
+            <tr><td><strong>{% if edition_count == 1 %}Edition{% else %}Editions{% endif %}</strong></td><td class="disc-edition-cell"><span class="disc-edition-value">{% for edition in editions %}<span class="disc-edition-entry">{{ edition.value }}{% if !edition.foreign.is_empty() %}<small class="disc-edition-foreign">{{ edition.foreign }}</small>{% endif %}</span>{% endfor %}</span></td></tr>
             {% endif %}
             {% if show_barcode && !barcode.is_empty() %}
             <tr><td><strong>{% if barcode_count == 1 %}Barcode{% else %}Barcodes{% endif %}</strong></td><td>{{ barcode|safe }}</td></tr>

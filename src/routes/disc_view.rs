@@ -133,6 +133,7 @@ async fn disc_json(
         "serial": d.serial,
         "version": d.version,
         "edition": d.edition,
+        "edition_foreign": d.edition_foreign,
         "barcode": d.barcode,
         "exe_date": d.exe_date,
         "internal_serial": d.internal_serial,
@@ -214,7 +215,7 @@ struct DiscViewTemplate {
     volume_label: String,
     version: String,
     show_version: bool,
-    edition: String,
+    editions: Vec<ViewEdition>,
     edition_count: usize,
     show_edition: bool,
     barcode: String,
@@ -369,6 +370,11 @@ struct ViewFlag {
     code: String,
     region_code: String,
     name: String,
+}
+
+struct ViewEdition {
+    value: String,
+    foreign: String,
 }
 
 struct ViewRingRow {
@@ -1034,6 +1040,35 @@ async fn disc_view(
             .find(|f| f.track_number.as_deref() == Some("0"))
             .map(|f| f.size)
     });
+    let mut editions: Vec<ViewEdition> = detail
+        .disc
+        .edition
+        .iter()
+        .enumerate()
+        .map(|(index, value)| ViewEdition {
+            value: value.clone(),
+            foreign: detail
+                .disc
+                .edition_foreign
+                .get(index)
+                .filter(|foreign| !foreign.trim().is_empty())
+                .cloned()
+                .unwrap_or_default(),
+        })
+        .collect();
+    editions.sort_by(|a, b| {
+        let a_is_original = a.value.trim().eq_ignore_ascii_case("Original");
+        let b_is_original = b.value.trim().eq_ignore_ascii_case("Original");
+        b_is_original
+            .cmp(&a_is_original)
+            .then_with(|| {
+                a.value
+                    .trim()
+                    .to_lowercase()
+                    .cmp(&b.value.trim().to_lowercase())
+            })
+            .then_with(|| a.value.cmp(&b.value))
+    });
 
     Ok(Html(
         DiscViewTemplate {
@@ -1101,7 +1136,7 @@ async fn disc_view(
             version: detail.disc.version.clone().unwrap_or_default(),
             show_edition: detail.system.has_edition,
             edition_count: detail.disc.edition.len(),
-            edition: join_sorted_identifier_values(&detail.disc.edition),
+            editions,
             show_barcode: detail.system.has_barcode,
             barcode_count: detail.disc.barcode.len(),
             barcode: join_sorted_identifier_values(&detail.disc.barcode),
@@ -2759,7 +2794,7 @@ mod tests {
             volume_label: String::new(),
             version: String::new(),
             show_version: false,
-            edition: String::new(),
+            editions: Vec::new(),
             edition_count: 0,
             show_edition: false,
             barcode: String::new(),
@@ -2883,11 +2918,20 @@ mod tests {
         ]);
         template.show_edition = true;
         template.edition_count = 3;
-        template.edition = join_sorted_identifier_values(&[
-            "Limited".to_string(),
-            "original".to_string(),
-            "Original".to_string(),
-        ]);
+        template.editions = vec![
+            ViewEdition {
+                value: "Limited".to_string(),
+                foreign: "限定版".to_string(),
+            },
+            ViewEdition {
+                value: "Original".to_string(),
+                foreign: "原版".to_string(),
+            },
+            ViewEdition {
+                value: "original".to_string(),
+                foreign: String::new(),
+            },
+        ];
         template.show_barcode = true;
         template.barcode_count = 3;
         template.barcode = join_sorted_identifier_values(&[
@@ -2901,7 +2945,9 @@ mod tests {
         assert!(html.contains("<strong>Disc Serials</strong>"));
         assert!(html.contains("ABC<br>abc<br>Alpha-001<br>beta-002"));
         assert!(html.contains("<strong>Editions</strong>"));
-        assert!(html.contains("Limited<br>Original<br>original"));
+        assert!(html.contains(
+            "Limited<small class=\"disc-edition-foreign\">限定版</small></span><span class=\"disc-edition-entry\">Original<small class=\"disc-edition-foreign\">原版</small></span><span class=\"disc-edition-entry\">original</span>"
+        ));
         assert!(html.contains("<strong>Barcodes</strong>"));
         assert!(html.contains("0 123456 123456<br>0 123456 789012<br>9 999999 999999"));
     }
@@ -3121,7 +3167,8 @@ mod tests {
         let css = include_str!("../../static/css/app.css");
 
         assert!(template.contains("<td>{{ serial|safe }}</td>"));
-        assert!(template.contains(r#"<td class="disc-edition-cell"><span class="disc-edition-value">{{ edition|safe }}</span></td>"#));
+        assert!(template.contains("{% for edition in editions %}"));
+        assert!(template.contains("{{ edition.foreign }}"));
         assert!(template.contains("<td>{{ barcode|safe }}</td>"));
         assert!(!template.contains("serial_count > 6"));
         assert!(!template.contains("edition_count > 6"));

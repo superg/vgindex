@@ -869,6 +869,64 @@ fn json_str_vec(value: &serde_json::Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn merge_ordered_array<T: Clone + Eq>(base: &[T], submitted: &[T], current: &[T]) -> Vec<T> {
+    let mut merged = Vec::with_capacity(base.len() + submitted.len() + current.len());
+    for index in 0..base.len().max(submitted.len()).max(current.len()) {
+        let original = base.get(index);
+        let proposed = submitted.get(index);
+        let latest = current.get(index);
+        let selected = if proposed == original {
+            latest
+        } else if latest == original || proposed == latest {
+            proposed
+        } else {
+            latest
+        };
+        merged.extend(selected.into_iter().cloned());
+        if proposed != original
+            && latest != original
+            && proposed != latest
+            && (original.is_none() || latest.is_some())
+        {
+            merged.extend(proposed.into_iter().cloned());
+        }
+    }
+    merged
+}
+
+fn merge_paired_array_changes(
+    resolved: &mut serde_json::Map<String, serde_json::Value>,
+    changes: &serde_json::Map<String, serde_json::Value>,
+    first: &str,
+    paired: &str,
+) -> bool {
+    let read_change = |key: &str| {
+        let modify = changes.get(key)?.get("modify")?;
+        let old = modify.get("old")?;
+        let new = modify.get("new")?;
+        new.as_array()?;
+        Some((json_str_vec(old), json_str_vec(new)))
+    };
+    let (Some((old_first, new_first)), Some((old_second, new_second))) =
+        (read_change(first), read_change(paired))
+    else {
+        return false;
+    };
+    let current_first = json_str_vec(resolved.get(first).unwrap_or(&serde_json::Value::Null));
+    let current_second = json_str_vec(resolved.get(paired).unwrap_or(&serde_json::Value::Null));
+    let pair_values = |first: Vec<String>, second: Vec<String>| {
+        first.into_iter().zip(second).collect::<Vec<_>>()
+    };
+    let base = pair_values(old_first, old_second);
+    let submitted = pair_values(new_first, new_second);
+    let current = pair_values(current_first, current_second);
+    let merged = merge_ordered_array(&base, &submitted, &current);
+    let (merged_first, merged_second): (Vec<_>, Vec<_>) = merged.into_iter().unzip();
+    resolved.insert(first.to_string(), serde_json::json!(merged_first));
+    resolved.insert(paired.to_string(), serde_json::json!(merged_second));
+    true
+}
+
 fn scalar_operation_new_value(node: &serde_json::Value) -> AppResult<Option<&serde_json::Value>> {
     let Some(obj) = node.as_object() else {
         return Err(AppError::BadRequest(
@@ -1553,6 +1611,7 @@ fn resolve_submission_snapshot_with_mode(
         canonicalize_disc_snapshot_hex_fields(&mut resolved);
         return Ok(resolved);
     };
+    let paired_array_changes = merge_paired_array_changes(resolved_obj, change_obj, "edition", "edition_foreign");
 
     for (key, value) in change_obj {
         match key.as_str() {
@@ -1561,11 +1620,27 @@ fn resolve_submission_snapshot_with_mode(
             | "languages"
             | "tags"
             | "serial"
-            | "edition"
             | "barcode"
             | "bca_mastering" => {
                 let old = json_str_vec(resolved_obj.get(key).unwrap_or(&serde_json::Value::Null));
                 let updated = apply_set_operation(&old, value)?;
+                resolved_obj.insert(key.clone(), updated);
+            }
+            "edition" | "edition_foreign" => {
+                if paired_array_changes {
+                    continue;
+                }
+                let updated = if value
+                    .get("modify")
+                    .and_then(|modify| modify.get("new"))
+                    .is_some_and(|new| new.is_array())
+                {
+                    apply_scalar_operation(key, value)?
+                } else {
+                    let old =
+                        json_str_vec(resolved_obj.get(key).unwrap_or(&serde_json::Value::Null));
+                    apply_set_operation(&old, value)?
+                };
                 resolved_obj.insert(key.clone(), updated);
             }
             "extras" => {

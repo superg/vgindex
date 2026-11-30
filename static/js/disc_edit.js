@@ -18,7 +18,25 @@ function addInlineEntry(containerId, name) {
         input.style.width = '18ch';
     }
     var annotation = container.querySelector('.review-field-annotation');
-    if (annotation) {
+    if (name === 'edition') {
+        var row = document.createElement('div');
+        row.className = 'repeatable-inline-pair';
+        row.appendChild(input);
+        row.insertAdjacentHTML(
+            'beforeend',
+            '<span class="repeatable-inline-pair-label">Foreign Edition</span>' +
+            '<input type="text" name="edition_foreign" class="repeatable-inline-pair-input" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">'
+        );
+
+        if (annotation) {
+            container.insertBefore(row, annotation);
+        } else {
+            container.appendChild(row);
+        }
+        var pairedInput = row.querySelector('input[name="edition_foreign"]');
+        attachIndependentInlineResize(pairedInput);
+        fitInlineInput(pairedInput);
+    } else if (annotation) {
         container.insertBefore(input, annotation);
     } else {
         container.appendChild(input);
@@ -1000,6 +1018,7 @@ var INPUT_PADDING = 24;
 var INDEPENDENT_INLINE_FIELDS = {
     'serial': true,
     'edition': true,
+    'edition_foreign': true,
     'barcode': true,
     'internal_serial': true,
     'volume_label': true,
@@ -1009,6 +1028,7 @@ var INDEPENDENT_INLINE_FIELDS = {
 var DEFAULT_WIDTHS = {
     'serial': 18,
     'edition': 18,
+    'edition_foreign': 18,
     'barcode': 18,
     'version': 6,
     'error_count': 6,
