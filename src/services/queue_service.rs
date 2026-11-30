@@ -869,26 +869,47 @@ fn json_str_vec(value: &serde_json::Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn merge_ordered_array<T: Clone + Eq>(base: &[T], submitted: &[T], current: &[T]) -> Vec<T> {
-    let mut merged = Vec::with_capacity(base.len() + submitted.len() + current.len());
-    for index in 0..base.len().max(submitted.len()).max(current.len()) {
-        let original = base.get(index);
-        let proposed = submitted.get(index);
-        let latest = current.get(index);
-        let selected = if proposed == original {
-            latest
-        } else if latest == original || proposed == latest {
-            proposed
-        } else {
-            latest
-        };
-        merged.extend(selected.into_iter().cloned());
-        if proposed != original
-            && latest != original
-            && proposed != latest
-            && (original.is_none() || latest.is_some())
-        {
-            merged.extend(proposed.into_iter().cloned());
+fn merge_edition_pairs(
+    base: &[(String, String)],
+    submitted: &[(String, String)],
+    current: &[(String, String)],
+) -> Vec<(String, String)> {
+    let same_edition = |left: &str, right: &str| left.trim() == right.trim();
+    let mut merged = Vec::with_capacity(submitted.len() + current.len());
+
+    for (edition, submitted_foreign) in submitted {
+        let base_foreign = base
+            .iter()
+            .find(|(base_edition, _)| same_edition(base_edition, edition))
+            .map(|(_, foreign)| foreign);
+        let current_pair = current
+            .iter()
+            .find(|(current_edition, _)| same_edition(current_edition, edition));
+
+        if let Some((_, current_foreign)) = current_pair {
+            let foreign = match base_foreign {
+                Some(base_foreign) if submitted_foreign == base_foreign => current_foreign,
+                Some(base_foreign) if current_foreign == base_foreign => submitted_foreign,
+                Some(_) => current_foreign,
+                None if submitted_foreign.is_empty() => current_foreign,
+                None if current_foreign.is_empty() => submitted_foreign,
+                None => current_foreign,
+            };
+            merged.push((edition.clone(), foreign.clone()));
+        } else if base_foreign.is_none_or(|foreign| submitted_foreign != foreign) {
+            merged.push((edition.clone(), submitted_foreign.clone()));
+        }
+    }
+
+    for current_pair in current {
+        let existed_in_base = base
+            .iter()
+            .any(|(edition, _)| same_edition(edition, &current_pair.0));
+        let is_submitted = submitted
+            .iter()
+            .any(|(edition, _)| same_edition(edition, &current_pair.0));
+        if !existed_in_base && !is_submitted {
+            merged.push(current_pair.clone());
         }
     }
     merged
@@ -920,7 +941,7 @@ fn merge_paired_array_changes(
     let base = pair_values(old_first, old_second);
     let submitted = pair_values(new_first, new_second);
     let current = pair_values(current_first, current_second);
-    let merged = merge_ordered_array(&base, &submitted, &current);
+    let merged = merge_edition_pairs(&base, &submitted, &current);
     let (merged_first, merged_second): (Vec<_>, Vec<_>) = merged.into_iter().unzip();
     resolved.insert(first.to_string(), serde_json::json!(merged_first));
     resolved.insert(paired.to_string(), serde_json::json!(merged_second));

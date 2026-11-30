@@ -1326,6 +1326,17 @@ fn array_strings(value: &serde_json::Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn edition_foreign_associations(snapshot: &serde_json::Value) -> Vec<String> {
+    array_strings(&snapshot["edition"])
+        .into_iter()
+        .zip(array_strings(&snapshot["edition_foreign"]))
+        .filter(|(edition, foreign)| {
+            !edition.trim().is_empty() && !foreign.trim().is_empty()
+        })
+        .map(|(edition, foreign)| format!("{} - {}", edition.trim(), foreign.trim()))
+        .collect()
+}
+
 fn set_added_removed(old_values: &[String], new_values: &[String]) -> (Vec<String>, Vec<String>) {
     let mut added: Vec<String> = new_values
         .iter()
@@ -1621,20 +1632,22 @@ fn build_review_diff_context(
         "tags",
         "serial",
         "edition",
-        "edition_foreign",
         "barcode",
         "bca_mastering",
     ] {
         let old = array_strings(&db_snapshot[field]);
         let new = array_strings(&submitted_snapshot[field]);
-        let (mut added, mut removed) = set_added_removed(&old, &new);
-        if field == "edition_foreign" {
-            added.retain(|value| !value.trim().is_empty());
-            removed.retain(|value| !value.trim().is_empty());
-        }
+        let (added, removed) = set_added_removed(&old, &new);
         add_annotation(&mut context, field, "Removed", "removed", removed);
         add_annotation(&mut context, field, "Added", "added", added);
     }
+
+    let (added, removed) = set_added_removed(
+        &edition_foreign_associations(db_snapshot),
+        &edition_foreign_associations(submitted_snapshot),
+    );
+    add_annotation(&mut context, "edition_foreign", "Removed", "removed", removed);
+    add_annotation(&mut context, "edition_foreign", "Added", "added", added);
 
     for field in [
         "contents",
@@ -2033,7 +2046,6 @@ fn compute_field_highlights(
         "disc_title_foreign",
         "filename_suffix",
         "version",
-        "edition_foreign",
         "error_count",
         "exe_date",
         "internal_serial",
@@ -2209,18 +2221,21 @@ fn compute_field_highlights(
     if !edition_highlights.is_empty() {
         changed_fields.push("edition:changed".to_string());
     }
-    let mut edition_foreign_highlights = std::collections::HashMap::new();
-    let db_edition_foreign = str_set(&db_snapshot["edition_foreign"]);
-    let ch_edition_foreign = str_set(&changes["edition_foreign"]);
-    for s in &ch_edition_foreign {
-        if !db_edition_foreign.contains(s) {
-            edition_foreign_highlights.insert(s.clone(), "added".to_string());
-        }
-    }
-    for s in &db_edition_foreign {
-        if !ch_edition_foreign.contains(s) {
-            edition_foreign_highlights.insert(s.clone(), "removed".to_string());
-        }
+    let (added_edition_foreign, removed_edition_foreign) = set_added_removed(
+        &edition_foreign_associations(db_snapshot),
+        &edition_foreign_associations(changes),
+    );
+    let edition_foreign_highlights = added_edition_foreign
+        .into_iter()
+        .map(|association| (association, "added".to_string()))
+        .chain(
+            removed_edition_foreign
+                .into_iter()
+                .map(|association| (association, "removed".to_string())),
+        )
+        .collect::<std::collections::HashMap<_, _>>();
+    if !edition_foreign_highlights.is_empty() {
+        changed_fields.push("edition_foreign:changed".to_string());
     }
     let mut barcode_highlights = std::collections::HashMap::new();
     let db_barcodes = str_set(&db_snapshot["barcode"]);
@@ -2449,10 +2464,13 @@ fn apply_highlights(template: &mut DiscEditTemplate, highlights: FieldHighlights
             item.highlight = hl.clone();
         }
     }
-    for item in &mut template.editions_foreign {
+    for (index, item) in template.editions_foreign.iter_mut().enumerate() {
         if !item.value.trim().is_empty() {
-            if let Some(hl) = highlights.edition_foreign_highlights.get(&item.value) {
-                item.highlight = hl.clone();
+            if let Some(edition) = template.editions.get(index) {
+                let association = format!("{} - {}", edition.value.trim(), item.value.trim());
+                if let Some(hl) = highlights.edition_foreign_highlights.get(&association) {
+                    item.highlight = hl.clone();
+                }
             }
         }
     }
