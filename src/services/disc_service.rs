@@ -1304,6 +1304,16 @@ pub async fn update_disc(
     let category = data["category"].as_str().unwrap_or("Games");
     let version = data["version"].as_str().filter(|s| !s.is_empty());
     let edition = parse_text_array(&data["edition"]);
+    let mut edition_foreign = data["edition_foreign"]
+        .as_array()
+        .map(|values| {
+            values
+                .iter()
+                .map(|value| value.as_str().unwrap_or_default().trim().to_string())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    edition_foreign.resize(edition.len(), String::new());
     let barcode = parse_text_array(&data["barcode"]);
     let comments = data["comments"]
         .as_str()
@@ -1425,7 +1435,8 @@ pub async fn update_disc(
          cue = $27,
          status = $28::disc_status_enum,
          disc_title_foreign = $30,
-         internal_serial = $31, volume_label = $32
+         internal_serial = $31, volume_label = $32,
+         edition_foreign = $33
          WHERE id = $29",
     )
     .bind(title) // $1
@@ -1460,6 +1471,7 @@ pub async fn update_disc(
     .bind(disc_title_foreign) // $30
     .bind(internal_serial) // $31
     .bind(volume_label) // $32
+    .bind(&edition_foreign) // $33
     .execute(&mut *conn)
     .await?;
 
@@ -2156,6 +2168,7 @@ mod tests {
                 category: Category::Games,
                 version: None,
                 edition: vec![],
+                edition_foreign: vec![],
                 barcode: vec![],
                 comments: None,
                 contents: None,
@@ -3056,6 +3069,7 @@ pub fn build_snapshot_from_disc(detail: &DiscDetail) -> serde_json::Value {
         "serial": detail.disc.serial,
         "version": detail.disc.version,
         "edition": detail.disc.edition,
+        "edition_foreign": detail.disc.edition_foreign,
         "barcode": detail.disc.barcode,
         "comments": detail.disc.comments,
         "contents": detail.disc.contents,

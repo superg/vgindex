@@ -405,27 +405,45 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
         <button type="button" class="outline secondary array-add-btn" onclick="addInlineEntry('serial-list','serial')">+</button>
     </div>
 
-    <div class="inline-field repeatable-inline-field{% if !self.highlight_class("edition").is_empty() %} {{ self.highlight_class("edition") }}{% endif %}" data-add-requires-system-media data-field-flag="has_edition"{% if !show_edition %} style="display:none"{% endif %}>
+    <div class="inline-field repeatable-inline-field{% if !self.highlight_class("edition").is_empty() %} {{ self.highlight_class("edition") }}{% endif %}{% if !self.highlight_class("edition_foreign").is_empty() %} {{ self.highlight_class("edition_foreign") }}{% endif %}" data-add-requires-system-media data-field-flag="has_edition"{% if !show_edition %} style="display:none"{% endif %}>
         <span class="inline-field-label">Editions</span>
         <div id="edition-list" class="inline-field-values repeatable-inline-values">
-            {% if is_add_mode %}
-            {% if editions.is_empty() %}
-            <input type="text" name="edition" autocomplete="off" value="">
+            {% if is_add_mode && editions.is_empty() %}
+            <div class="repeatable-inline-pair">
+                <input type="text" name="edition" autocomplete="off" value="">
+                <span class="repeatable-inline-pair-label">Foreign Edition</span>
+                <input type="text" name="edition_foreign" class="repeatable-inline-pair-input" value="" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
+            </div>
             {% else %}
             {% for e in editions %}
-            {% if loop.first %}
-            <input type="text" name="edition" autocomplete="off" value="{{ e.value }}"{% if !e.highlight.is_empty() %} class="item-{{ e.highlight }}"{% endif %}>
+            {% if !is_add_mode || loop.first %}
+            <div class="repeatable-inline-pair">
+                <input type="text" name="edition" autocomplete="off" value="{{ e.value }}"{% if !e.highlight.is_empty() %} class="item-{{ e.highlight }}"{% endif %}>
+                <span class="repeatable-inline-pair-label">Foreign Edition</span>
+                <input type="text" name="edition_foreign" class="repeatable-inline-pair-input{% if !editions_foreign[loop.index0].highlight.is_empty() %} item-{{ editions_foreign[loop.index0].highlight }}{% endif %}" value="{{ editions_foreign[loop.index0].value }}" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
+            </div>
             {% endif %}
             {% endfor %}
             {% endif %}
-            {% else %}
-            {% for e in editions %}
-            <input type="text" name="edition" autocomplete="off" value="{{ e.value }}"{% if !e.highlight.is_empty() %} class="item-{{ e.highlight }}"{% endif %}>
-            {% endfor %}
-            <input type="text" name="edition" autocomplete="off" value="">
+            {% if !is_add_mode %}
+            <div class="repeatable-inline-pair">
+                <input type="text" name="edition" autocomplete="off" value="">
+                <span class="repeatable-inline-pair-label">Foreign Edition</span>
+                <input type="text" name="edition_foreign" class="repeatable-inline-pair-input" value="" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
+            </div>
             {% if self.has_annotations_for("edition") %}
             <div class="review-field-annotation review-field-annotation-combined">
                 {% for ann in self.annotations_for("edition") %}
+                <span class="review-field-annotation-label">{% if !loop.first %}, {% endif %}{{ ann.label }}:</span>
+                {% for item in ann.values %}
+                <span class="review-field-annotation-item item-{{ ann.kind }}">{{ item }}</span>
+                {% endfor %}
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% if self.has_annotations_for("edition_foreign") %}
+            <div class="review-field-annotation review-field-annotation-combined">
+                {% for ann in self.annotations_for("edition_foreign") %}
                 <span class="review-field-annotation-label">{% if !loop.first %}, {% endif %}{{ ann.label }}:</span>
                 {% for item in ann.values %}
                 <span class="review-field-annotation-item item-{{ ann.kind }}">{{ item }}</span>

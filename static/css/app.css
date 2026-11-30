@@ -1390,6 +1390,15 @@ nav[aria-label="Pagination"] ul {
     white-space: normal;
     overflow-wrap: break-word;
 }
+.disc-view .disc-edition-entry {
+    display: block;
+}
+.disc-view .disc-edition-foreign {
+    display: block;
+    margin-left: 0.5rem;
+    color: var(--pico-muted-color);
+    font-size: 0.9em;
+}
 @media (max-width: 760px) {
     .disc-view .grid > section.disc-info-section {
         width: 100%;
@@ -3269,6 +3278,21 @@ body:has(.disc-edit) footer.container hr {
 #edition-list + .array-add-btn,
 #barcode-list + .array-add-btn {
     align-self: flex-start;
+}
+#edition-list .repeatable-inline-pair {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: 100%;
+}
+#edition-list .repeatable-inline-pair-label {
+    color: var(--pico-muted-color);
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+#edition-list input.repeatable-inline-pair-input {
+    flex: 1 1 auto;
+    min-width: 12ch;
 }
 .review-field-annotation {
     flex: 0 0 100%;

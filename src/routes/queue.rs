@@ -642,6 +642,7 @@ fn draft_add_form(sub: &DiscSubmission) -> AppResult<DiscEditForm> {
         serial: strings("serial"),
         version: string("version"),
         edition: strings("edition"),
+        edition_foreign: strings("edition_foreign"),
         barcode: strings("barcode"),
         ring_codes_json: snapshot
             .get("ring_codes")
@@ -942,6 +943,9 @@ fn build_review_template(
     let regions_codes = json_str_vec("regions");
     let languages_codes = json_str_vec("languages");
     let tags_names = json_str_vec("tags");
+    let edition_values = json_str_vec("edition");
+    let mut edition_foreign_values = json_str_vec("edition_foreign");
+    edition_foreign_values.resize(edition_values.len(), String::new());
 
     let ring_codes_json = snapshot
         .get("ring_codes")
@@ -1055,7 +1059,14 @@ fn build_review_template(
         show_version: has_sys(|s| s.has_version),
         version: json_opt_str("version"),
         show_edition: has_sys(|s| s.has_edition),
-        editions: json_str_vec("edition")
+        editions: edition_values
+            .into_iter()
+            .map(|s| disc_edit::HighlightedValue {
+                value: s,
+                highlight: String::new(),
+            })
+            .collect(),
+        editions_foreign: edition_foreign_values
             .into_iter()
             .map(|s| disc_edit::HighlightedValue {
                 value: s,
@@ -1313,6 +1324,17 @@ fn array_strings(value: &serde_json::Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn edition_foreign_associations(snapshot: &serde_json::Value) -> Vec<String> {
+    array_strings(&snapshot["edition"])
+        .into_iter()
+        .zip(array_strings(&snapshot["edition_foreign"]))
+        .filter(|(edition, foreign)| {
+            !edition.trim().is_empty() && !foreign.trim().is_empty()
+        })
+        .map(|(edition, foreign)| format!("{} - {}", edition.trim(), foreign.trim()))
+        .collect()
 }
 
 fn set_added_removed(old_values: &[String], new_values: &[String]) -> (Vec<String>, Vec<String>) {
@@ -1606,13 +1628,26 @@ fn build_review_diff_context(
         );
     }
 
-    for field in ["tags", "serial", "edition", "barcode", "bca_mastering"] {
+    for field in [
+        "tags",
+        "serial",
+        "edition",
+        "barcode",
+        "bca_mastering",
+    ] {
         let old = array_strings(&db_snapshot[field]);
         let new = array_strings(&submitted_snapshot[field]);
         let (added, removed) = set_added_removed(&old, &new);
         add_annotation(&mut context, field, "Removed", "removed", removed);
         add_annotation(&mut context, field, "Added", "added", added);
     }
+
+    let (added, removed) = set_added_removed(
+        &edition_foreign_associations(db_snapshot),
+        &edition_foreign_associations(submitted_snapshot),
+    );
+    add_annotation(&mut context, "edition_foreign", "Removed", "removed", removed);
+    add_annotation(&mut context, "edition_foreign", "Added", "added", added);
 
     for field in [
         "contents",
@@ -1988,6 +2023,7 @@ struct FieldHighlights {
     tag_highlights: std::collections::HashMap<String, String>,
     serial_highlights: std::collections::HashMap<String, String>,
     edition_highlights: std::collections::HashMap<String, String>,
+    edition_foreign_highlights: std::collections::HashMap<String, String>,
     barcode_highlights: std::collections::HashMap<String, String>,
     ring_highlights_json: String,
 }
@@ -2185,6 +2221,22 @@ fn compute_field_highlights(
     if !edition_highlights.is_empty() {
         changed_fields.push("edition:changed".to_string());
     }
+    let (added_edition_foreign, removed_edition_foreign) = set_added_removed(
+        &edition_foreign_associations(db_snapshot),
+        &edition_foreign_associations(changes),
+    );
+    let edition_foreign_highlights = added_edition_foreign
+        .into_iter()
+        .map(|association| (association, "added".to_string()))
+        .chain(
+            removed_edition_foreign
+                .into_iter()
+                .map(|association| (association, "removed".to_string())),
+        )
+        .collect::<std::collections::HashMap<_, _>>();
+    if !edition_foreign_highlights.is_empty() {
+        changed_fields.push("edition_foreign:changed".to_string());
+    }
     let mut barcode_highlights = std::collections::HashMap::new();
     let db_barcodes = str_set(&db_snapshot["barcode"]);
     let ch_barcodes = str_set(&changes["barcode"]);
@@ -2372,6 +2424,7 @@ fn compute_field_highlights(
         tag_highlights,
         serial_highlights,
         edition_highlights,
+        edition_foreign_highlights,
         barcode_highlights,
         ring_highlights_json,
     }
@@ -2409,6 +2462,16 @@ fn apply_highlights(template: &mut DiscEditTemplate, highlights: FieldHighlights
     for item in &mut template.editions {
         if let Some(hl) = highlights.edition_highlights.get(&item.value) {
             item.highlight = hl.clone();
+        }
+    }
+    for (index, item) in template.editions_foreign.iter_mut().enumerate() {
+        if !item.value.trim().is_empty() {
+            if let Some(edition) = template.editions.get(index) {
+                let association = format!("{} - {}", edition.value.trim(), item.value.trim());
+                if let Some(hl) = highlights.edition_foreign_highlights.get(&association) {
+                    item.highlight = hl.clone();
+                }
+            }
         }
     }
     for item in &mut template.barcodes {

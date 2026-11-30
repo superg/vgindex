@@ -122,6 +122,7 @@ CREATE TABLE discs (
     filename_suffix TEXT,
     serial TEXT NOT NULL CHECK (json_valid(serial)),
     edition TEXT NOT NULL CHECK (json_valid(edition)),
+    edition_foreign TEXT NOT NULL CHECK (json_valid(edition_foreign)),
     barcode TEXT NOT NULL CHECK (json_valid(barcode)),
     version TEXT,
     error_count INTEGER,
@@ -338,6 +339,7 @@ struct DiscRow {
     filename_suffix: Option<String>,
     serial: String,
     edition: String,
+    edition_foreign: String,
     barcode: String,
     version: Option<String>,
     error_count: Option<i32>,
@@ -932,6 +934,7 @@ async fn export_discs(
                 disc_number, disc_title, disc_title_foreign, filename_suffix,
                 to_json(serial)::text AS serial,
                 to_json(edition)::text AS edition,
+                to_json(edition_foreign)::text AS edition_foreign,
                 to_json(barcode)::text AS barcode,
                 version, error_count, exe_date, internal_serial, volume_label, edc,
                 to_json(layerbreaks)::text AS layerbreaks,
@@ -945,7 +948,7 @@ async fn export_discs(
     .fetch(&mut **postgres);
     while let Some(row) = rows.try_next().await? {
         sqlx::query(
-            "INSERT INTO discs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO discs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(row.id)
         .bind(row.system_code)
@@ -959,6 +962,7 @@ async fn export_discs(
         .bind(row.filename_suffix)
         .bind(row.serial)
         .bind(row.edition)
+        .bind(row.edition_foreign)
         .bind(row.barcode)
         .bind(row.version)
         .bind(row.error_count)

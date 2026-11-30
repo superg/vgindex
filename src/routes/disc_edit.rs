@@ -155,6 +155,7 @@ pub(crate) struct DiscEditTemplate {
     pub version: String,
     pub show_edition: bool,
     pub editions: Vec<HighlightedValue>,
+    pub editions_foreign: Vec<HighlightedValue>,
     pub show_barcode: bool,
     pub barcodes: Vec<HighlightedValue>,
 
@@ -1244,6 +1245,16 @@ async fn edit_page(
                     highlight: String::new(),
                 })
                 .collect(),
+            editions_foreign: detail
+                .disc
+                .edition_foreign
+                .iter()
+                .cloned()
+                .map(|s| HighlightedValue {
+                    value: s,
+                    highlight: String::new(),
+                })
+                .collect(),
             show_barcode: detail.system.has_barcode,
             barcodes: detail
                 .disc
@@ -1460,6 +1471,8 @@ pub struct DiscEditForm {
     pub version: Option<String>,
     #[serde(default, deserialize_with = "one_or_many_strings")]
     pub edition: Vec<String>,
+    #[serde(default, deserialize_with = "one_or_many_strings")]
+    pub edition_foreign: Vec<String>,
     #[serde(default, deserialize_with = "one_or_many_strings")]
     pub barcode: Vec<String>,
     pub ring_codes_json: Option<String>,
@@ -2190,6 +2203,20 @@ async fn render_form_with_context(
             .filter(|s| !s.is_empty())
             .map(|s| HighlightedValue {
                 value: s,
+                highlight: String::new(),
+            })
+            .collect(),
+        editions_foreign: form
+            .edition
+            .iter()
+            .enumerate()
+            .filter(|(_, edition)| !edition.trim().is_empty())
+            .map(|(index, _)| HighlightedValue {
+                value: form
+                    .edition_foreign
+                    .get(index)
+                    .map(|value| value.trim().to_string())
+                    .unwrap_or_default(),
                 highlight: String::new(),
             })
             .collect(),
@@ -3136,6 +3163,7 @@ async fn add_page(
             version: String::new(),
             show_edition: has_sys(|s| s.has_edition),
             editions: vec![],
+            editions_foreign: vec![],
             show_barcode: has_sys(|s| s.has_barcode),
             barcodes: vec![],
             ring_codes_json: "[]".to_string(),
@@ -3695,6 +3723,18 @@ pub(crate) fn build_flat_changes(
     new_tags.dedup();
     let new_serials = norm_str_vec_keep_order(form.serial.clone());
     let new_editions = norm_str_vec_keep_order(form.edition.clone());
+    let new_edition_foreign = form
+        .edition
+        .iter()
+        .enumerate()
+        .filter(|(_, edition)| !edition.trim().is_empty())
+        .map(|(index, _)| {
+            form.edition_foreign
+                .get(index)
+                .map(|value| value.trim().to_string())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
     let new_barcodes = norm_str_vec_keep_order(form.barcode.clone());
 
     let rom_ext = all_media_types
@@ -3729,6 +3769,7 @@ pub(crate) fn build_flat_changes(
         "serial": new_serials,
         "version": norm_opt_str(form.version.as_deref()),
         "edition": new_editions,
+        "edition_foreign": new_edition_foreign,
         "barcode": new_barcodes,
         "comments": norm_opt_multiline_str(form.comments.as_deref()),
         "contents": norm_opt_multiline_str(form.contents.as_deref()),
@@ -4294,6 +4335,7 @@ fn filter_unsupported_fields_for_changes(
     }
     if !system.has_edition {
         filtered.edition.clear();
+        filtered.edition_foreign.clear();
     }
     if !system.has_barcode {
         filtered.barcode.clear();
@@ -4482,7 +4524,26 @@ fn build_history_changes(
         }
     }
 
-    for key in ["regions", "languages", "tags", "serial", "edition", "barcode"] {
+    let edition_fields = ["edition", "edition_foreign"];
+    if edition_fields.iter().any(|key| {
+        let old = db_obj.get(*key).unwrap_or(&serde_json::Value::Null);
+        let new = form_obj.get(*key).unwrap_or(&serde_json::Value::Null);
+        old != new && !(is_empty_json(old) && is_empty_json(new))
+    }) {
+        for key in edition_fields {
+            changes.insert(
+                key.to_string(),
+                serde_json::json!({
+                    "modify": {
+                        "old": db_obj.get(key).unwrap_or(&serde_json::Value::Null),
+                        "new": form_obj.get(key).unwrap_or(&serde_json::Value::Null)
+                    }
+                }),
+            );
+        }
+    }
+
+    for key in ["regions", "languages", "tags", "serial", "barcode"] {
         let old = db_obj.get(key).unwrap_or(&serde_json::Value::Null);
         let new = form_obj.get(key).unwrap_or(&serde_json::Value::Null);
         let old_values = json_str_vec(old);
@@ -4877,6 +4938,7 @@ mod operation_delta_tests {
                 category: Category::Games,
                 version: Some("1.0".to_string()),
                 edition: vec!["Original".to_string()],
+                edition_foreign: vec![String::new()],
                 barcode: vec!["111111111111".to_string()],
                 comments: Some("old comment".to_string()),
                 contents: Some("old contents".to_string()),
@@ -4938,6 +5000,7 @@ mod operation_delta_tests {
             serial: detail.disc.serial.clone(),
             version: detail.disc.version.clone(),
             edition: detail.disc.edition.clone(),
+            edition_foreign: detail.disc.edition_foreign.clone(),
             barcode: detail.disc.barcode.clone(),
             ring_codes_json: Some(build_ring_codes_json_from_detail(detail).to_string()),
             comments: detail.disc.comments.clone(),
@@ -5009,6 +5072,7 @@ mod operation_delta_tests {
             serial: vec!["ABC-001".to_string(), "DEF-002".to_string(), "ABC-001".to_string()],
             version: Some("1.0".to_string()),
             edition: vec!["Original".to_string()],
+            edition_foreign: vec![String::new()],
             barcode: vec!["1234567890123".to_string()],
             ring_codes_json: Some(
                 serde_json::json!([{
@@ -6905,7 +6969,12 @@ mod operation_delta_tests {
         );
         assert_eq!(
             changes["edition"],
-            serde_json::json!({ "add": ["original"] })
+            serde_json::json!({
+                "modify": {
+                    "old": ["Original"],
+                    "new": ["Original", "original"]
+                }
+            })
         );
         assert_eq!(
             changes["barcode"],

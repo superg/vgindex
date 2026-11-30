@@ -517,6 +517,7 @@ pub struct Disc {
     pub category: Category,
     pub version: Option<String>,
     pub edition: Vec<String>,
+    pub edition_foreign: Vec<String>,
     pub barcode: Vec<String>,
     pub comments: Option<String>,
     pub contents: Option<String>,

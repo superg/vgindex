@@ -869,6 +869,85 @@ fn json_str_vec(value: &serde_json::Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn merge_edition_pairs(
+    base: &[(String, String)],
+    submitted: &[(String, String)],
+    current: &[(String, String)],
+) -> Vec<(String, String)> {
+    let same_edition = |left: &str, right: &str| left.trim() == right.trim();
+    let mut merged = Vec::with_capacity(submitted.len() + current.len());
+
+    for (edition, submitted_foreign) in submitted {
+        let base_foreign = base
+            .iter()
+            .find(|(base_edition, _)| same_edition(base_edition, edition))
+            .map(|(_, foreign)| foreign);
+        let current_pair = current
+            .iter()
+            .find(|(current_edition, _)| same_edition(current_edition, edition));
+
+        if let Some((_, current_foreign)) = current_pair {
+            let foreign = match base_foreign {
+                Some(base_foreign) if submitted_foreign == base_foreign => current_foreign,
+                Some(base_foreign) if current_foreign == base_foreign => submitted_foreign,
+                Some(_) => current_foreign,
+                None if submitted_foreign.is_empty() => current_foreign,
+                None if current_foreign.is_empty() => submitted_foreign,
+                None => current_foreign,
+            };
+            merged.push((edition.clone(), foreign.clone()));
+        } else if base_foreign.is_none_or(|foreign| submitted_foreign != foreign) {
+            merged.push((edition.clone(), submitted_foreign.clone()));
+        }
+    }
+
+    for current_pair in current {
+        let existed_in_base = base
+            .iter()
+            .any(|(edition, _)| same_edition(edition, &current_pair.0));
+        let is_submitted = submitted
+            .iter()
+            .any(|(edition, _)| same_edition(edition, &current_pair.0));
+        if !existed_in_base && !is_submitted {
+            merged.push(current_pair.clone());
+        }
+    }
+    merged
+}
+
+fn merge_paired_array_changes(
+    resolved: &mut serde_json::Map<String, serde_json::Value>,
+    changes: &serde_json::Map<String, serde_json::Value>,
+    first: &str,
+    paired: &str,
+) -> bool {
+    let read_change = |key: &str| {
+        let modify = changes.get(key)?.get("modify")?;
+        let old = modify.get("old")?;
+        let new = modify.get("new")?;
+        new.as_array()?;
+        Some((json_str_vec(old), json_str_vec(new)))
+    };
+    let (Some((old_first, new_first)), Some((old_second, new_second))) =
+        (read_change(first), read_change(paired))
+    else {
+        return false;
+    };
+    let current_first = json_str_vec(resolved.get(first).unwrap_or(&serde_json::Value::Null));
+    let current_second = json_str_vec(resolved.get(paired).unwrap_or(&serde_json::Value::Null));
+    let pair_values = |first: Vec<String>, second: Vec<String>| {
+        first.into_iter().zip(second).collect::<Vec<_>>()
+    };
+    let base = pair_values(old_first, old_second);
+    let submitted = pair_values(new_first, new_second);
+    let current = pair_values(current_first, current_second);
+    let merged = merge_edition_pairs(&base, &submitted, &current);
+    let (merged_first, merged_second): (Vec<_>, Vec<_>) = merged.into_iter().unzip();
+    resolved.insert(first.to_string(), serde_json::json!(merged_first));
+    resolved.insert(paired.to_string(), serde_json::json!(merged_second));
+    true
+}
+
 fn scalar_operation_new_value(node: &serde_json::Value) -> AppResult<Option<&serde_json::Value>> {
     let Some(obj) = node.as_object() else {
         return Err(AppError::BadRequest(
@@ -1553,6 +1632,7 @@ fn resolve_submission_snapshot_with_mode(
         canonicalize_disc_snapshot_hex_fields(&mut resolved);
         return Ok(resolved);
     };
+    let paired_array_changes = merge_paired_array_changes(resolved_obj, change_obj, "edition", "edition_foreign");
 
     for (key, value) in change_obj {
         match key.as_str() {
@@ -1561,11 +1641,27 @@ fn resolve_submission_snapshot_with_mode(
             | "languages"
             | "tags"
             | "serial"
-            | "edition"
             | "barcode"
             | "bca_mastering" => {
                 let old = json_str_vec(resolved_obj.get(key).unwrap_or(&serde_json::Value::Null));
                 let updated = apply_set_operation(&old, value)?;
+                resolved_obj.insert(key.clone(), updated);
+            }
+            "edition" | "edition_foreign" => {
+                if paired_array_changes {
+                    continue;
+                }
+                let updated = if value
+                    .get("modify")
+                    .and_then(|modify| modify.get("new"))
+                    .is_some_and(|new| new.is_array())
+                {
+                    apply_scalar_operation(key, value)?
+                } else {
+                    let old =
+                        json_str_vec(resolved_obj.get(key).unwrap_or(&serde_json::Value::Null));
+                    apply_set_operation(&old, value)?
+                };
                 resolved_obj.insert(key.clone(), updated);
             }
             "extras" => {
