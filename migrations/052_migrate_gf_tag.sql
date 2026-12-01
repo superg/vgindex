@@ -1,3 +1,3 @@
 UPDATE discs
-SET comments = replace(comments, '[T:GF]', '[T:V]')
-WHERE comments LIKE '%[T:GF]%';
+SET contents = replace(contents, '[T:GF]', '[T:V]')
+WHERE contents LIKE '%[T:GF]%';
