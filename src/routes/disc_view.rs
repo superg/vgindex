@@ -1971,7 +1971,6 @@ fn format_comments(raw: &str) -> String {
         ("[T:V]", "<b>Videos</b>:"),
         ("[T:NYG]", "<b>Net Yaroze Games</b>:"),
         ("[T:TD]", "<b>Tech Demos</b>:"),
-        ("[T:GF]", "<b>Game Footage</b>:"),
         ("[T:RD]", "<b>Rolling Demos</b>:"),
         ("[T:SG]", "<b>Savegames</b>:"),
         ("[T:GA]", "<b>Games</b>:"),
