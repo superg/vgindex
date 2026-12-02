@@ -610,21 +610,25 @@ fn active_verbatim_filter(value: Option<&String>) -> Option<String> {
     value.filter(|value| !value.trim().is_empty()).cloned()
 }
 
-fn array_text_bind_value(value: &str, exact: bool) -> String {
-    if exact {
-        value.to_string()
-    } else {
-        value
+fn array_text_bind_value(value: &str, mode: TextMatchMode) -> String {
+    match mode {
+        TextMatchMode::Exact => value.to_string(),
+        TextMatchMode::Strict => value
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect(),
+        _ => value
             .chars()
             .filter(|character| !character.is_whitespace())
             .flat_map(char::to_lowercase)
-            .collect()
+            .collect(),
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TextMatchMode {
     Contains,
+    Strict,
     Exact,
     IsNull,
     Any,
@@ -633,6 +637,7 @@ enum TextMatchMode {
 impl TextMatchMode {
     fn from_query(mode: Option<&str>) -> Self {
         match mode {
+            Some("strict") => Self::Strict,
             Some("exact") => Self::Exact,
             Some("null") => Self::IsNull,
             Some("any") => Self::Any,
@@ -643,6 +648,7 @@ impl TextMatchMode {
     fn as_query_value(self) -> &'static str {
         match self {
             Self::Contains => "",
+            Self::Strict => "strict",
             Self::Exact => "exact",
             Self::IsNull => "null",
             Self::Any => "any",
@@ -653,8 +659,12 @@ impl TextMatchMode {
         self == Self::Exact
     }
 
+    fn is_case_sensitive(self) -> bool {
+        matches!(self, Self::Strict | Self::Exact)
+    }
+
     fn searches_text(self) -> bool {
-        matches!(self, Self::Contains | Self::Exact)
+        matches!(self, Self::Contains | Self::Strict | Self::Exact)
     }
 }
 
@@ -737,17 +747,18 @@ impl ScalarTextField {
     }
 }
 
-fn scalar_text_search_clause(field: ScalarTextField, bind_idx: u32, exact: bool) -> String {
+fn scalar_text_search_clause(field: ScalarTextField, bind_idx: u32, mode: TextMatchMode) -> String {
     let column = field.column();
-    let predicate = if exact {
-        format!("d.{column} = ${bind_idx}")
-    } else if field.uses_accent_folding() {
-        accent_aware_contains(&format!("d.{column}"), &format!("${bind_idx}"))
+    let bind = format!("${bind_idx}");
+    let contains = if field.uses_accent_folding() {
+        accent_aware_contains(&format!("d.{column}"), &bind)
     } else {
-        format!(
-            "LOWER(d.{column}) {}",
-            like_contains(&format!("LOWER(${bind_idx})"))
-        )
+        format!("LOWER(d.{column}) {}", like_contains(&format!("LOWER({bind})")))
+    };
+    let predicate = match mode {
+        TextMatchMode::Exact => format!("d.{column} = {bind}"),
+        TextMatchMode::Strict => format!("({contains} AND d.{column} {})", like_contains(&bind)),
+        _ => contains,
     };
 
     match field.capability() {
@@ -775,13 +786,19 @@ fn add_scalar_text_clauses(
 ) {
     for (field, active, mode) in filters {
         match mode {
-            TextMatchMode::Contains | TextMatchMode::Exact if active => {
+            TextMatchMode::Contains
+            | TextMatchMode::Strict
+            | TextMatchMode::Exact
+                if active =>
+            {
                 *bind_idx += 1;
-                where_clauses.push(scalar_text_search_clause(field, *bind_idx, mode.is_exact()));
+                where_clauses.push(scalar_text_search_clause(field, *bind_idx, mode));
             }
             TextMatchMode::IsNull => where_clauses.push(scalar_text_null_clause(field)),
             TextMatchMode::Any => where_clauses.push(scalar_text_any_clause(field)),
-            TextMatchMode::Contains | TextMatchMode::Exact => {}
+            TextMatchMode::Contains
+            | TextMatchMode::Strict
+            | TextMatchMode::Exact => {}
         }
     }
 }
@@ -811,19 +828,27 @@ impl ArrayTextField {
     }
 }
 
-fn array_text_search_clause(field: ArrayTextField, bind_idx: u32, exact: bool) -> String {
+fn array_text_search_clause(field: ArrayTextField, bind_idx: u32, mode: TextMatchMode) -> String {
     let column = field.column();
     let capability = field.capability();
-    if exact {
-        format!(
+    match mode {
+        TextMatchMode::Exact => format!(
             "(s.{capability} AND compact_disc_array_search(d.{column}) LIKE '%' || compact_disc_array_search(ARRAY[${bind_idx}]::TEXT[]) || '%' AND EXISTS (SELECT 1 FROM unnest(d.{column}) AS filter_value(value) WHERE filter_value.value = ${bind_idx}))"
-        )
-    } else {
-        let compact_like = like_contains(&format!("${bind_idx}"));
-        let entry_like = like_contains(&format!("${bind_idx}"));
-        format!(
-            "(s.{capability} AND compact_disc_array_search(d.{column}) {compact_like} AND EXISTS (SELECT 1 FROM unnest(d.{column}) AS filter_value(value) WHERE LOWER(REGEXP_REPLACE(filter_value.value, '[[:space:]]+', '', 'g')) {entry_like}))"
-        )
+        ),
+        TextMatchMode::Strict => {
+            let compact_like = like_contains(&format!("LOWER(${bind_idx})"));
+            let entry_like = like_contains(&format!("${bind_idx}"));
+            format!(
+                "(s.{capability} AND compact_disc_array_search(d.{column}) {compact_like} AND EXISTS (SELECT 1 FROM unnest(d.{column}) AS filter_value(value) WHERE REGEXP_REPLACE(filter_value.value, '[[:space:]]+', '', 'g') {entry_like}))"
+            )
+        }
+        _ => {
+            let compact_like = like_contains(&format!("${bind_idx}"));
+            let entry_like = like_contains(&format!("${bind_idx}"));
+            format!(
+                "(s.{capability} AND compact_disc_array_search(d.{column}) {compact_like} AND EXISTS (SELECT 1 FROM unnest(d.{column}) AS filter_value(value) WHERE LOWER(REGEXP_REPLACE(filter_value.value, '[[:space:]]+', '', 'g')) {entry_like}))"
+            )
+        }
     }
 }
 
@@ -846,13 +871,19 @@ fn add_array_text_clauses(
 ) {
     for (field, active, mode) in filters {
         match mode {
-            TextMatchMode::Contains | TextMatchMode::Exact if active => {
+            TextMatchMode::Contains
+            | TextMatchMode::Strict
+            | TextMatchMode::Exact
+                if active =>
+            {
                 *bind_idx += 1;
-                where_clauses.push(array_text_search_clause(field, *bind_idx, mode.is_exact()));
+                where_clauses.push(array_text_search_clause(field, *bind_idx, mode));
             }
             TextMatchMode::IsNull => where_clauses.push(array_text_empty_clause(field)),
             TextMatchMode::Any => where_clauses.push(array_text_any_clause(field)),
-            TextMatchMode::Contains | TextMatchMode::Exact => {}
+            TextMatchMode::Contains
+            | TextMatchMode::Strict
+            | TextMatchMode::Exact => {}
         }
     }
 }
@@ -2042,7 +2073,11 @@ async fn discs_page_response(
     let requested_title = active_verbatim_filter(query.title.as_ref());
     let title_mode = match TextMatchMode::from_query(query.title_mode.as_deref()) {
         TextMatchMode::IsNull | TextMatchMode::Any => TextMatchMode::Contains,
-        TextMatchMode::Exact if requested_title.is_none() => TextMatchMode::Contains,
+        TextMatchMode::Exact | TextMatchMode::Strict
+            if requested_title.is_none() =>
+        {
+            TextMatchMode::Contains
+        }
         mode => mode,
     };
     let active_title = requested_title.filter(|_| title_mode.searches_text());
@@ -2085,10 +2120,9 @@ async fn discs_page_response(
     let active_serial =
         active_verbatim_filter(query.serial.as_ref()).filter(|_| serial_mode.searches_text());
     let filter_serial = active_serial.clone().unwrap_or_default();
-    let serial_exact = serial_mode.is_exact();
     let serial_bind = active_serial
         .as_deref()
-        .map(|value| array_text_bind_value(value, serial_exact));
+        .map(|value| array_text_bind_value(value, serial_mode));
     let filename_suffix_mode = TextMatchMode::from_query(query.filename_suffix_mode.as_deref());
     let active_filename_suffix = active_advanced_filter(query.filename_suffix.as_ref())
         .filter(|_| filename_suffix_mode.searches_text());
@@ -2101,18 +2135,16 @@ async fn discs_page_response(
     let active_edition =
         active_verbatim_filter(query.edition.as_ref()).filter(|_| edition_mode.searches_text());
     let filter_edition = active_edition.clone().unwrap_or_default();
-    let edition_exact = edition_mode.is_exact();
     let edition_bind = active_edition
         .as_deref()
-        .map(|value| array_text_bind_value(value, edition_exact));
+        .map(|value| array_text_bind_value(value, edition_mode));
     let barcode_mode = TextMatchMode::from_query(query.barcode_mode.as_deref());
     let active_barcode =
         active_verbatim_filter(query.barcode.as_ref()).filter(|_| barcode_mode.searches_text());
     let filter_barcode = active_barcode.clone().unwrap_or_default();
-    let barcode_exact = barcode_mode.is_exact();
     let barcode_bind = active_barcode
         .as_deref()
-        .map(|value| array_text_bind_value(value, barcode_exact));
+        .map(|value| array_text_bind_value(value, barcode_mode));
     let active_universal_hash = active_advanced_filter(query.universal_hash.as_ref());
     let filter_universal_hash = active_universal_hash.clone().unwrap_or_default();
     let universal_hash_bind =
@@ -2657,7 +2689,7 @@ async fn discs_page_response(
     let count_key_title = title_bind
         .as_deref()
         .map(|value| {
-            if title_exact {
+            if title_mode.is_case_sensitive() {
                 value.to_string()
             } else {
                 value.to_lowercase()
@@ -2667,7 +2699,7 @@ async fn discs_page_response(
     let count_key_title_foreign = title_foreign_bind
         .as_deref()
         .map(|value| {
-            if title_foreign_exact {
+            if title_foreign_mode.is_case_sensitive() {
                 value.to_string()
             } else {
                 value.to_lowercase()
@@ -2678,7 +2710,7 @@ async fn discs_page_response(
     let count_key_disc_title = disc_title_bind
         .as_deref()
         .map(|value| {
-            if disc_title_exact {
+            if disc_title_mode.is_case_sensitive() {
                 value.to_string()
             } else {
                 value.to_lowercase()
@@ -2688,7 +2720,7 @@ async fn discs_page_response(
     let count_key_disc_title_foreign = disc_title_foreign_bind
         .as_deref()
         .map(|value| {
-            if disc_title_foreign_exact {
+            if disc_title_foreign_mode.is_case_sensitive() {
                 value.to_string()
             } else {
                 value.to_lowercase()
@@ -2699,7 +2731,7 @@ async fn discs_page_response(
     let count_key_filename_suffix = filename_suffix_bind
         .as_deref()
         .map(|value| {
-            if filename_suffix_exact {
+            if filename_suffix_mode.is_case_sensitive() {
                 value.to_string()
             } else {
                 value.to_lowercase()
@@ -2715,7 +2747,7 @@ async fn discs_page_response(
     let count_key_volume_label = volume_label_bind
         .as_deref()
         .map(|value| {
-            if volume_label_exact {
+            if volume_label_mode.is_case_sensitive() {
                 value.to_string()
             } else {
                 value.to_lowercase()
@@ -2725,7 +2757,7 @@ async fn discs_page_response(
     let count_key_internal_serial = internal_serial_bind
         .as_deref()
         .map(|value| {
-            if internal_serial_exact {
+            if internal_serial_mode.is_case_sensitive() {
                 value.to_string()
             } else {
                 value.to_lowercase()
@@ -2735,7 +2767,7 @@ async fn discs_page_response(
     let count_key_version = version_bind
         .as_deref()
         .map(|value| {
-            if version_exact {
+            if version_mode.is_case_sensitive() {
                 value.to_string()
             } else {
                 value.to_lowercase()
@@ -4276,8 +4308,8 @@ mod tests {
     fn array_text_bind_values_ignore_whitespace_and_case_only_when_not_exact() {
         let value = " SlUs\t12\n345-Ä ";
 
-        assert_eq!(array_text_bind_value(value, false), "slus12345-ä");
-        assert_eq!(array_text_bind_value(value, true), value);
+        assert_eq!(array_text_bind_value(value, TextMatchMode::Contains), "slus12345-ä");
+        assert_eq!(array_text_bind_value(value, TextMatchMode::Exact), value);
     }
 
     #[test]
@@ -4320,7 +4352,7 @@ mod tests {
         for (offset, (field, column, capability)) in fields.into_iter().enumerate() {
             let bind_idx = offset as u32 + 5;
             assert_eq!(
-                array_text_search_clause(field, bind_idx, false),
+                array_text_search_clause(field, bind_idx, TextMatchMode::Contains),
                 format!(
                     "(s.{capability} AND compact_disc_array_search(d.{column}) {compact} AND EXISTS (SELECT 1 FROM unnest(d.{column}) AS filter_value(value) WHERE LOWER(REGEXP_REPLACE(filter_value.value, '[[:space:]]+', '', 'g')) {entry}))",
                     compact = like_contains(&format!("${bind_idx}")),
@@ -4328,7 +4360,7 @@ mod tests {
                 )
             );
             assert_eq!(
-                array_text_search_clause(field, bind_idx, true),
+                array_text_search_clause(field, bind_idx, TextMatchMode::Exact),
                 format!(
                     "(s.{capability} AND compact_disc_array_search(d.{column}) LIKE '%' || compact_disc_array_search(ARRAY[${bind_idx}]::TEXT[]) || '%' AND EXISTS (SELECT 1 FROM unnest(d.{column}) AS filter_value(value) WHERE filter_value.value = ${bind_idx}))"
                 )
@@ -4339,22 +4371,22 @@ mod tests {
     #[test]
     fn scalar_text_clauses_use_field_specific_search_and_null_rules() {
         assert_eq!(
-            scalar_text_search_clause(ScalarTextField::Title, 5, false),
+            scalar_text_search_clause(ScalarTextField::Title, 5, TextMatchMode::Contains),
             accent_aware_contains("d.title", "$5")
         );
         assert_eq!(
-            scalar_text_search_clause(ScalarTextField::Title, 5, true),
+            scalar_text_search_clause(ScalarTextField::Title, 5, TextMatchMode::Exact),
             "d.title = $5"
         );
         assert_eq!(
-            scalar_text_search_clause(ScalarTextField::ForeignTitle, 6, false),
+            scalar_text_search_clause(ScalarTextField::ForeignTitle, 6, TextMatchMode::Contains),
             format!(
                 "(s.has_title_foreign AND {})",
                 accent_aware_contains("d.title_foreign", "$6")
             )
         );
         assert_eq!(
-            scalar_text_search_clause(ScalarTextField::ForeignTitle, 6, true),
+            scalar_text_search_clause(ScalarTextField::ForeignTitle, 6, TextMatchMode::Exact),
             "(s.has_title_foreign AND d.title_foreign = $6)"
         );
         for (field, column) in [
@@ -4362,7 +4394,7 @@ mod tests {
             (ScalarTextField::InternalSerial, "internal_serial"),
         ] {
             assert_eq!(
-                scalar_text_search_clause(field, 7, false),
+                scalar_text_search_clause(field, 7, TextMatchMode::Contains),
                 format!(
                     "LOWER(d.{column}) {}",
                     like_contains("LOWER($7)")

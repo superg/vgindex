@@ -117,6 +117,7 @@
                     <input type="text" id="title-filter" name="title" value="{{ filter_title }}" aria-labelledby="title-filter-label">
                     <select name="title_mode" class="text-match-mode" data-target-input="title-filter" aria-label="Title match mode" data-requires-nonblank="title">
                         <option value="" {% if title_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if title_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if title_mode == "exact" %}selected{% endif %}>Exact</option>
                     </select>
                 </div>
@@ -127,6 +128,7 @@
                     <input type="text" id="title-foreign-filter" name="title_foreign" value="{{ filter_title_foreign }}" aria-labelledby="title-foreign-filter-label" {% if title_foreign_mode == "null" || title_foreign_mode == "any" %}disabled{% endif %}>
                     <select name="title_foreign_mode" class="text-match-mode" data-target-input="title-foreign-filter" aria-label="Foreign Title match mode">
                         <option value="" {% if title_foreign_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if title_foreign_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if title_foreign_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if title_foreign_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if title_foreign_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -139,6 +141,7 @@
                     <input type="text" id="disc-title-filter" name="disc_title" value="{{ filter_disc_title }}" aria-labelledby="disc-title-filter-label" {% if disc_title_mode == "null" || disc_title_mode == "any" %}disabled{% endif %}>
                     <select name="disc_title_mode" class="text-match-mode" data-target-input="disc-title-filter" aria-label="Disc Title match mode">
                         <option value="" {% if disc_title_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if disc_title_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if disc_title_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if disc_title_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if disc_title_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -151,6 +154,7 @@
                     <input type="text" id="disc-title-foreign-filter" name="disc_title_foreign" value="{{ filter_disc_title_foreign }}" aria-labelledby="disc-title-foreign-filter-label" {% if disc_title_foreign_mode == "null" || disc_title_foreign_mode == "any" %}disabled{% endif %}>
                     <select name="disc_title_foreign_mode" class="text-match-mode" data-target-input="disc-title-foreign-filter" aria-label="Foreign Disc Title match mode">
                         <option value="" {% if disc_title_foreign_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if disc_title_foreign_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if disc_title_foreign_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if disc_title_foreign_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if disc_title_foreign_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -167,6 +171,7 @@
                     <input type="text" id="filename-suffix-filter" name="filename_suffix" value="{{ filter_filename_suffix }}" aria-labelledby="filename-suffix-filter-label" {% if filename_suffix_mode == "null" || filename_suffix_mode == "any" %}disabled{% endif %}>
                     <select name="filename_suffix_mode" class="text-match-mode" data-target-input="filename-suffix-filter" aria-label="Filename Suffix match mode">
                         <option value="" {% if filename_suffix_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if filename_suffix_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if filename_suffix_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if filename_suffix_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if filename_suffix_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -179,6 +184,7 @@
                     <input type="text" id="serial-filter" name="serial" value="{{ filter_serial }}" aria-labelledby="serial-filter-label" {% if serial_mode == "null" || serial_mode == "any" %}disabled{% endif %}>
                     <select name="serial_mode" class="text-match-mode" data-target-input="serial-filter" aria-label="Disc Serial match mode">
                         <option value="" {% if serial_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if serial_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if serial_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if serial_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if serial_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -191,6 +197,7 @@
                     <input type="text" id="edition-filter" name="edition" value="{{ filter_edition }}" aria-labelledby="edition-filter-label" {% if edition_mode == "null" || edition_mode == "any" %}disabled{% endif %}>
                     <select name="edition_mode" class="text-match-mode" data-target-input="edition-filter" aria-label="Edition match mode">
                         <option value="" {% if edition_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if edition_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if edition_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if edition_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if edition_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -203,6 +210,7 @@
                     <input type="text" id="barcode-filter" name="barcode" value="{{ filter_barcode }}" aria-labelledby="barcode-filter-label" {% if barcode_mode == "null" || barcode_mode == "any" %}disabled{% endif %}>
                     <select name="barcode_mode" class="text-match-mode" data-target-input="barcode-filter" aria-label="Barcode match mode">
                         <option value="" {% if barcode_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if barcode_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if barcode_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if barcode_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if barcode_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -215,6 +223,7 @@
                     <input type="text" id="version-filter" name="version" value="{{ filter_version }}" aria-labelledby="version-filter-label" {% if version_mode == "null" || version_mode == "any" %}disabled{% endif %}>
                     <select name="version_mode" class="text-match-mode" data-target-input="version-filter" aria-label="Version match mode">
                         <option value="" {% if version_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if version_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if version_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if version_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if version_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -227,6 +236,7 @@
                     <input type="text" id="volume-label-filter" name="volume_label" value="{{ filter_volume_label }}" aria-labelledby="volume-label-filter-label" {% if volume_label_mode == "null" || volume_label_mode == "any" %}disabled{% endif %}>
                     <select name="volume_label_mode" class="text-match-mode" data-target-input="volume-label-filter" aria-label="Volume Label match mode">
                         <option value="" {% if volume_label_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if volume_label_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if volume_label_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if volume_label_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if volume_label_mode == "any" %}selected{% endif %}>Not Empty</option>
@@ -239,6 +249,7 @@
                     <input type="text" id="internal-serial-filter" name="internal_serial" value="{{ filter_internal_serial }}" aria-labelledby="internal-serial-filter-label" {% if internal_serial_mode == "null" || internal_serial_mode == "any" %}disabled{% endif %}>
                     <select name="internal_serial_mode" class="text-match-mode" data-target-input="internal-serial-filter" aria-label="Internal Serial match mode">
                         <option value="" {% if internal_serial_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if internal_serial_mode == "strict" %}selected{% endif %}>Strict</option>
                         <option value="exact" {% if internal_serial_mode == "exact" %}selected{% endif %}>Exact</option>
                         <option value="null" {% if internal_serial_mode == "null" %}selected{% endif %}>Empty</option>
                         <option value="any" {% if internal_serial_mode == "any" %}selected{% endif %}>Not Empty</option>
