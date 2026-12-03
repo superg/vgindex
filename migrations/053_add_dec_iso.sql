@@ -4510,4 +4510,15 @@ FROM (VALUES
     (138903, 1815805952, '1d1d71b7', '7ce448d3d33fc9cf2c6feb89421552b2', 'aa3aef70b22858599c3177153bc2fa87f8a90a36'),
     (139893, 5439946752, '3c774bd2', '90a520ad88d3aa17f1753095097b9f32', '72e5a1d4cf1a3a1433370551e8bfc4027c843d2b'),
     (139938, 5439291392, '056b6781', 'ef6bbbd986e59df13ced3c0e556e9203', 'b80ad12e0f1bbb9c6748e25dc19ac4f832c39ad6')
-) AS v(disc_id, size, crc32, md5, sha1);
+) AS v(disc_id, size, crc32, md5, sha1)
+JOIN discs d
+  ON d.id = v.disc_id
+JOIN files t0
+  ON t0.disc_id = v.disc_id
+ AND t0.track_number = '0'
+WHERE d.system_code = 'PS3'
+  AND d.media_type_code <> 'CD'
+  AND v.size = t0.size
+  AND LOWER(v.crc32) <> LOWER(t0.crc32)
+  AND LOWER(v.md5) <> LOWER(t0.md5)
+  AND LOWER(v.sha1) <> LOWER(t0.sha1);
