@@ -25,6 +25,7 @@ pub fn routes() -> Router<AppState> {
         .route("/cues/{system}", get(download_cue))
         .route("/sbi/{system}", get(download_sbi))
         .route("/extras/{system}", get(download_extras))
+        .route("/decrypted/{system}", get(download_decrypted))
         .route("/downloads/database", get(download_database))
         .route("/downloads/pack", get(download_pack))
 }
@@ -48,6 +49,7 @@ struct SystemDownload {
     has_cue: bool,
     has_sbi: bool,
     has_extras: bool,
+    has_decrypted: bool,
     version: Option<String>,
 }
 
@@ -165,7 +167,7 @@ async fn downloads_page(State(state): State<AppState>, user: CurrentUser) -> Htm
         .collect();
 
     let rows: Vec<SystemDownloadRow> = sqlx::query_as(
-        "SELECT s.code, s.manufacturer, s.name, s.has_sbi, s.has_extras, s.media_types
+        "SELECT s.code, s.manufacturer, s.name, s.has_sbi, s.has_extras, s.has_dec_iso, s.media_types
          FROM systems s
          WHERE EXISTS (SELECT 1 FROM discs d WHERE d.system_code = s.code)
          ORDER BY LOWER(CONCAT_WS(' ', NULLIF(s.manufacturer, ''), s.name))",
@@ -205,6 +207,7 @@ async fn downloads_page(State(state): State<AppState>, user: CurrentUser) -> Htm
                 (r.has_extras && cd_media_codes.contains(code))
                     || ss_media_codes.contains(code)
             }),
+            has_decrypted: r.has_dec_iso,
         });
     }
 
@@ -239,6 +242,7 @@ struct SystemDownloadRow {
     name: String,
     has_sbi: bool,
     has_extras: bool,
+    has_dec_iso: bool,
     media_types: Vec<String>,
 }
 
@@ -308,6 +312,10 @@ async fn download_sbi(State(state): State<AppState>, Path(system): Path<String>)
 
 async fn download_extras(State(state): State<AppState>, Path(system): Path<String>) -> Response {
     serve_archive(&state, &system, "extras").await
+}
+
+async fn download_decrypted(State(state): State<AppState>, Path(system): Path<String>) -> Response {
+    serve_archive(&state, &system, "decrypted").await
 }
 
 async fn download_database(_user: RequireAuth, request: Request) -> Response {
@@ -420,6 +428,7 @@ mod tests {
                     has_cue: false,
                     has_sbi: false,
                     has_extras: true,
+                    has_decrypted: true,
                     version: Some("2026-10-14 09:30:00".to_string()),
                 },
                 SystemDownload {
@@ -429,6 +438,7 @@ mod tests {
                     has_cue: true,
                     has_sbi: false,
                     has_extras: false,
+                    has_decrypted: false,
                     version: None,
                 },
             ],

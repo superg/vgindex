@@ -1830,6 +1830,10 @@ const SYSTEM_FLAGS: &[SystemFlagDefinition] = &[
         field: "has_offset_extra",
         label: "Offset Extra",
     },
+    SystemFlagDefinition {
+        field: "has_dec_iso",
+        label: "Decrypted ISO",
+    },
 ];
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -1924,14 +1928,14 @@ const INSERT_SYSTEM_SQL: &str = "
          has_error_count, has_universal_hash, has_protection,
          has_sector_ranges, has_sbi, has_pvd, has_header, has_bca, has_dmi,
          has_sample_start, has_offset_extra, has_internal_serial, has_volume_label,
-         has_extras, archives_dirty)
+         has_dec_iso, has_extras, archives_dirty)
     VALUES
         ($1, $2, $3, $4, $5, $6,
          $7, $8, $9, $10,
          $11, $12, $13, $14, $15, $16,
          $17, $18, $19,
          $20, $21, $22, $23, $24, $25,
-         $26, $27, $28, $29, $30, TRUE)";
+         $26, $27, $28, $29, $30, $31, TRUE)";
 
 const UPDATE_SYSTEM_SQL: &str = "
     UPDATE systems
@@ -1963,6 +1967,7 @@ const UPDATE_SYSTEM_SQL: &str = "
         has_offset_extra = $27,
         has_internal_serial = $28,
         has_volume_label = $29,
+        has_dec_iso = $30,
         archives_dirty = TRUE
     WHERE code = $1";
 
@@ -2920,6 +2925,7 @@ fn system_flag_value(system: &System, field: &str) -> bool {
         "has_offset_extra" => system.has_offset_extra,
         "has_internal_serial" => system.has_internal_serial,
         "has_volume_label" => system.has_volume_label,
+        "has_dec_iso" => system.has_dec_iso,
         _ => false,
     }
 }
@@ -3446,6 +3452,7 @@ fn bind_system_fields<'q>(
         .bind(row.flag("has_offset_extra"))
         .bind(row.flag("has_internal_serial"))
         .bind(row.flag("has_volume_label"))
+        .bind(row.flag("has_dec_iso"))
 }
 
 async fn save_validated_lookup_rows(
@@ -3773,6 +3780,7 @@ mod tests {
             has_primary_dmi: false,
             has_internal_serial: false,
             has_volume_label: false,
+            has_dec_iso: false,
             archives_dirty: false,
             dmi_lengths: Default::default(),
         }

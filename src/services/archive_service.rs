@@ -233,15 +233,23 @@ pub async fn regenerate_system_archives(
     let ts = timestamp_now();
     let has_bin_media = system_has_bin_media(pool, &sys.media_types).await;
     let has_ss_media = system_has_ss_media(pool, &sys.media_types).await?;
-    let datfile = generate_datfile_archive(pool, metadata, &sys, &ts, false).await?;
+    let datfile = generate_datfile_archive(pool, metadata, &sys, &ts, false, false).await?;
     store_archive(&sys.code, "dat", &datfile)
         .map_err(|e| AppError::Internal(e.to_string()))?;
 
     if archive_type_supported_by_system(&sys, "extras", has_bin_media, has_ss_media)
         .unwrap_or(false)
     {
-        let result = generate_datfile_archive(pool, metadata, &sys, &ts, true).await?;
+        let result = generate_datfile_archive(pool, metadata, &sys, &ts, true, false).await?;
         store_archive(&sys.code, "extras", &result)
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+    }
+
+    if archive_type_supported_by_system(&sys, "decrypted", has_bin_media, has_ss_media)
+        .unwrap_or(false)
+    {
+        let result = generate_datfile_archive(pool, metadata, &sys, &ts, false, true).await?;
+        store_archive(&sys.code, "decrypted", &result)
             .map_err(|e| AppError::Internal(e.to_string()))?;
     }
 
@@ -327,6 +335,7 @@ async fn generate_download_pack(pool: &PgPool) -> AppResult<ArchiveResult> {
             ("cue", "Cuesheets"),
             ("sbi", "SBI"),
             ("extras", "Extras Datfiles"),
+            ("decrypted", "Decrypted Datfiles"),
         ] {
             let archive = match get_cached_archive(pool, code, archive_type).await {
                 Ok(archive) => archive,
@@ -414,6 +423,7 @@ fn archive_type_supported_by_system(
         "cue" => Ok(has_bin_media),
         "sbi" => Ok(sys.has_sbi && has_bin_media),
         "extras" => Ok((sys.has_extras && has_bin_media) || has_ss_media),
+        "decrypted" => Ok(sys.has_dec_iso),
         _ => Err(AppError::NotFound),
     }
 }
@@ -423,7 +433,7 @@ async fn archive_type_is_available(
     system: &str,
     archive_type: &str,
 ) -> AppResult<bool> {
-    if !matches!(archive_type, "dat" | "cue" | "sbi" | "extras") {
+    if !matches!(archive_type, "dat" | "cue" | "sbi" | "extras" | "decrypted") {
         return Err(AppError::NotFound);
     }
 
@@ -585,6 +595,7 @@ async fn generate_datfile_archive(
     sys: &System,
     ts: &str,
     extras: bool,
+    decrypted: bool,
 ) -> AppResult<ArchiveResult> {
     let discs: Vec<DatfileDisc> = sqlx::query_as(
         "SELECT d.id, d.title,
@@ -612,16 +623,25 @@ async fn generate_datfile_archive(
          JOIN media_types mt ON mt.code = d.media_type_code
          WHERE d.system_code = $1 AND d.status NOT IN ('Disabled', 'Questionable')
            AND (NOT $2 OR EXISTS (SELECT 1 FROM disc_extras e WHERE e.disc_id = d.id))
+           AND (NOT $3 OR EXISTS (SELECT 1 FROM disc_extras e WHERE e.disc_id = d.id AND e.file_type = 'dec.iso'))
          ORDER BY d.title",
     )
     .bind(&sys.code)
     .bind(extras)
+    .bind(decrypted)
     .fetch_all(pool)
     .await?;
 
     let disc_count = discs.len();
-    let dat_name = format!("{}{}", sys.dat_system_name(), if extras { " - Extras" } else { "" });
-    let games = build_datfile_games(pool, sys, &discs, extras).await?;
+    let suffix = if extras {
+        " - Extras"
+    } else if decrypted {
+        " - Decrypted"
+    } else {
+        ""
+    };
+    let dat_name = format!("{}{}", sys.dat_system_name(), suffix);
+    let games = build_datfile_games(pool, sys, &discs, extras, decrypted).await?;
 
     let description = format!("{} - Datfile ({}) ({})", dat_name, disc_count, ts);
     let xml = render_datfile_xml(metadata, &dat_name, &description, &ts, &games);
@@ -729,6 +749,7 @@ async fn build_datfile_games(
     sys: &System,
     discs: &[DatfileDisc],
     extras: bool,
+    decrypted: bool,
 ) -> AppResult<Vec<GameEntry>> {
     let mut games: Vec<GameEntry> = Vec::with_capacity(discs.len());
     for disc in discs {
@@ -741,10 +762,15 @@ async fn build_datfile_games(
             .await?;
             (Vec::new(), disc_extras)
         } else {
-            let files = sqlx::query_as("SELECT * FROM files WHERE disc_id = $1")
-                .bind(disc.id)
-                .fetch_all(pool)
-                .await?;
+            let files = sqlx::query_as(if decrypted {
+                "SELECT 0 AS id, disc_id, '0' AS track_number, size, crc32, md5, sha1
+                 FROM disc_extras WHERE disc_id = $1 AND file_type = 'dec.iso'"
+            } else {
+                "SELECT * FROM files WHERE disc_id = $1"
+            })
+            .bind(disc.id)
+            .fetch_all(pool)
+            .await?;
             (files, Vec::new())
         };
 
@@ -1042,6 +1068,7 @@ mod tests {
             has_primary_dmi: false,
             has_internal_serial: false,
             has_volume_label: false,
+            has_dec_iso: false,
             archives_dirty: false,
             dmi_lengths: Default::default(),
         }

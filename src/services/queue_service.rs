@@ -1164,7 +1164,14 @@ fn apply_extras_set_operation(
             return Some(format!("cd:{extra_type}"));
         }
 
-        let extra = disc_service::parse_ss_extras(line).ok()?.into_iter().next()?;
+        if disc_service::parse_dec_iso_extras(line).is_ok() {
+            return Some("dec.iso".to_string());
+        }
+
+        let extra = disc_service::parse_typed_extras(line, crate::services::validation::dvd_extra_file_types())
+            .ok()?
+            .into_iter()
+            .next()?;
         crate::services::validation::dvd_extra_file_types()
             .iter()
             .any(|t| t.extension == extra.file_type && t.max_count.is_some())

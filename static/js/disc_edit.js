@@ -829,7 +829,8 @@ function applyMediaFieldVisibility() {
     var extrasField = document.getElementById('extras-field');
     if (extrasField && typeof MEDIA_HAS_SS !== 'undefined') {
         var showExtras = !!MEDIA_HAS_SS[code] ||
-            (systemHasFlag('has_extras') && !!MEDIA_IS_CD[code]);
+            (systemHasFlag('has_extras') && !!MEDIA_IS_CD[code]) ||
+            (systemHasFlag('has_dec_iso') && !MEDIA_IS_CD[code]);
         var wasHidden = extrasField.style.display === 'none';
         extrasField.style.display = showExtras ? '' : 'none';
         extrasField.querySelectorAll('input, select, textarea').forEach(function (ctrl) {
