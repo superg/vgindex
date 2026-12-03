@@ -1762,6 +1762,15 @@ fn validate_form_with_options(
             // Decrypted ISO hashes
             disc_service::parse_dec_iso_extras(text).and_then(|extras| {
                 let files_xml = form.files_xml.as_deref().unwrap_or("");
+                let is_iso = files_xml
+                    .lines()
+                    .map(str::trim)
+                    .find(|line| line.starts_with("<rom "))
+                    .and_then(|line| validation::dat_extract_attr(line, "name"))
+                    .is_some_and(|name| name.to_ascii_lowercase().ends_with(".iso"));
+                if !is_iso {
+                    return Ok(extras);
+                }
                 let iso_size = files_xml
                     .lines()
                     .find_map(|line| validation::dat_extract_attr(line.trim(), "size"))
