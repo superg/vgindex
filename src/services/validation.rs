@@ -112,6 +112,13 @@ pub fn dvd_extra_file_types() -> &'static [ExtraFileType] {
     DVD_EXTRAS
 }
 
+pub fn dec_iso_extra_file_types() -> &'static [ExtraFileType] {
+    const DEC_ISO_EXTRAS: &[ExtraFileType] = &[
+        ExtraFileType { extension: "iso", size: None, max_count: Some(1) },
+    ];
+    DEC_ISO_EXTRAS
+}
+
 pub fn cd_extra_file_types() -> &'static [ExtraFileType] {
     const CD_EXTRAS: &[ExtraFileType] = &[
         ExtraFileType { extension: "cdg", size: None, max_count: Some(1) },

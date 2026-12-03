@@ -3233,6 +3233,7 @@ mod tests {
             has_primary_dmi: false,
             has_internal_serial: true,
             has_volume_label: true,
+            has_dec_iso: false,
             archives_dirty: false,
             dmi_lengths: Default::default(),
         }

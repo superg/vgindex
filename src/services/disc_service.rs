@@ -203,9 +203,10 @@ pub(crate) fn parse_dmi_input(
     Ok(Some(bytes))
 }
 
-pub(crate) fn parse_ss_extras(text: &str) -> Result<Vec<DiscExtra>, String> {
-    let types = crate::services::validation::dvd_extra_file_types();
-
+pub(crate) fn parse_typed_extras(
+    text: &str,
+    types: &[crate::services::validation::ExtraFileType],
+) -> Result<Vec<DiscExtra>, String> {
     let mut extras: Vec<DiscExtra> = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -264,6 +265,12 @@ pub(crate) fn parse_ss_extras(text: &str) -> Result<Vec<DiscExtra>, String> {
     }
 
     extras.sort_by(|a, b| (&a.file_type, &a.crc32).cmp(&(&b.file_type, &b.crc32)));
+    Ok(extras)
+}
+
+pub(crate) fn parse_dec_iso_extras(text: &str) -> Result<Vec<DiscExtra>, String> {
+    let mut extras = parse_typed_extras(text, crate::services::validation::dec_iso_extra_file_types())?;
+    extras.iter_mut().for_each(|extra| extra.file_type = "dec.iso".into());
     Ok(extras)
 }
 
@@ -1241,6 +1248,7 @@ pub async fn get_disc_detail(pool: &PgPool, disc_id: i32) -> AppResult<DiscDetai
 struct DiscDataCapabilitiesRow {
     has_sbi: bool,
     has_extras: bool,
+    has_dec_iso: bool,
     has_ss: bool,
     rom_extension: String,
 }
@@ -1248,6 +1256,7 @@ struct DiscDataCapabilitiesRow {
 struct DiscDataCapabilities {
     has_sbi: bool,
     has_extras: bool,
+    has_dec_iso: bool,
     has_ss: bool,
     media_is_cd: bool,
 }
@@ -1259,7 +1268,7 @@ async fn disc_data_capabilities(
     media_type: Option<&str>,
 ) -> AppResult<DiscDataCapabilities> {
     let row: Option<DiscDataCapabilitiesRow> = sqlx::query_as(
-        "SELECT s.has_sbi, s.has_extras, mt.has_ss, mt.rom_extension
+        "SELECT s.has_sbi, s.has_extras, s.has_dec_iso, mt.has_ss, mt.rom_extension
          FROM discs d
          JOIN systems s ON s.code = COALESCE($2, d.system_code)
          JOIN media_types mt ON mt.code = COALESCE($3, d.media_type_code)
@@ -1275,12 +1284,14 @@ async fn disc_data_capabilities(
         DiscDataCapabilities {
             has_sbi: false,
             has_extras: false,
+            has_dec_iso: false,
             has_ss: false,
             media_is_cd: false,
         },
         |row| DiscDataCapabilities {
             has_sbi: row.has_sbi && is_cd_rom_extension(&row.rom_extension),
             has_extras: row.has_extras,
+            has_dec_iso: row.has_dec_iso,
             has_ss: row.has_ss,
             media_is_cd: is_cd_rom_extension(&row.rom_extension),
         },
@@ -1803,7 +1814,10 @@ pub async fn update_disc(
             Ok(parse_cd_extras(&extras_text, normal_track_count))
         } else if capabilities.has_ss {
             // XGD extras
-            parse_ss_extras(&extras_text)
+            parse_typed_extras(&extras_text, crate::services::validation::dvd_extra_file_types())
+        } else if capabilities.has_dec_iso && !capabilities.media_is_cd {
+            // Decrypted ISO hashes
+            parse_dec_iso_extras(&extras_text)
         } else {
             Ok(Vec::new())
         }
@@ -2223,6 +2237,7 @@ mod tests {
                 has_primary_dmi: false,
                 has_internal_serial: false,
                 has_volume_label: false,
+                has_dec_iso: false,
                 archives_dirty: false,
                 dmi_lengths: Default::default(),
             },

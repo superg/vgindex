@@ -469,6 +469,7 @@ pub(crate) fn build_systems_json(all_systems: &[System]) -> (String, String) {
             s.code.clone(),
             serde_json::json!({
                 "has_extras": s.has_extras,
+                "has_dec_iso": s.has_dec_iso,
                 "has_title_foreign": s.has_title_foreign,
                 "has_disc_number": s.has_disc_number,
                 "has_disc_title": s.has_disc_title,
@@ -772,11 +773,10 @@ pub(crate) fn system_media_has_extras_for_selection(
     system_code: &str,
     media_code: &str,
 ) -> bool {
-    let system_has_extras = all_systems
-        .iter()
-        .find(|system| system.code == system_code)
-        .is_some_and(|system| system.has_extras);
-    (system_has_extras && media_code_is_cd(all_media_types, media_code))
+    let system = all_systems.iter().find(|system| system.code == system_code);
+    let media_is_cd = media_code_is_cd(all_media_types, media_code);
+    (system.is_some_and(|system| system.has_extras) && media_is_cd)
+        || (system.is_some_and(|system| system.has_dec_iso) && !media_is_cd)
         || media_has_ss(all_media_types, media_code)
 }
 
@@ -1381,6 +1381,7 @@ async fn edit_page(
                 .unwrap_or_default(),
             files_xml,
             show_extras: (detail.system.has_extras && detail.disc.media_type.is_cd())
+                || (detail.system.has_dec_iso && !detail.disc.media_type.is_cd())
                 || detail.disc.media_type.has_ss(),
             media_has_ss_json,
             extras: disc_service::format_extras_lines(&detail.extras).join("\n"),
@@ -1742,10 +1743,8 @@ fn validate_form_with_options(
     }
 
     if let Some(ref text) = form.extras {
-        let system_has_extras = all_systems
-            .iter()
-            .find(|system| system.code == system_code)
-            .is_some_and(|system| system.has_extras);
+        let system = all_systems.iter().find(|system| system.code == system_code);
+        let system_has_extras = system.is_some_and(|system| system.has_extras);
         let media_has_ss = media_has_ss(all_media_types, media_code);
         let media_is_cd = media_code_is_cd(all_media_types, media_code);
         let parsed_extras = if system_has_extras && media_is_cd {
@@ -1758,7 +1757,49 @@ fn validate_form_with_options(
             })
         } else if media_has_ss {
             // XGD extras
-            disc_service::parse_ss_extras(text)
+            disc_service::parse_typed_extras(text, validation::dvd_extra_file_types())
+        } else if system.is_some_and(|system| system.has_dec_iso) && !media_is_cd {
+            // Decrypted ISO hashes
+            disc_service::parse_dec_iso_extras(text).and_then(|extras| {
+                let files_xml = form.files_xml.as_deref().unwrap_or("");
+                let is_iso = files_xml
+                    .lines()
+                    .map(str::trim)
+                    .find(|line| line.starts_with("<rom "))
+                    .and_then(|line| validation::dat_extract_attr(line, "name"))
+                    .is_some_and(|name| name.to_ascii_lowercase().ends_with(".iso"));
+                if !is_iso {
+                    return Ok(extras);
+                }
+                let iso_size = files_xml
+                    .lines()
+                    .find_map(|line| validation::dat_extract_attr(line.trim(), "size"))
+                    .and_then(|size| size.parse::<i64>().ok());
+                let iso_hash = |attr: &str| {
+                    files_xml
+                        .lines()
+                        .find_map(|line| validation::dat_extract_attr(line.trim(), attr))
+                        .map(|value| value.to_ascii_lowercase())
+                };
+                let iso_hashes = (iso_hash("crc"), iso_hash("md5"), iso_hash("sha1"));
+                match iso_size {
+                    Some(size) if extras.iter().any(|extra| extra.size != size) => Err(format!(
+                        "Decrypted ISO size must match the Encrypted ISO size ({size})"
+                    )),
+                    _ => match &iso_hashes {
+                        (Some(crc), Some(md5), Some(sha1))
+                            if extras.iter().any(|extra| {
+                                extra.crc32.eq_ignore_ascii_case(crc)
+                                    && extra.md5.eq_ignore_ascii_case(md5)
+                                    && extra.sha1.eq_ignore_ascii_case(sha1)
+                            }) =>
+                        {
+                            Err("Decrypted ISO hashes must differ from the Encrypted ISO".to_string())
+                        }
+                        _ => Ok(extras),
+                    },
+                }
+            })
         } else {
             Ok(Vec::new())
         };
@@ -3796,10 +3837,10 @@ pub(crate) fn build_flat_changes(
             .map(|dat| normalize_dat_hash_case(&dat)),
         "extras": norm_opt_multiline_str(form.extras.as_deref())
             .map(|s| {
-                let system_has_extras = all_systems
+                let system = all_systems
                     .iter()
-                    .find(|system| system.code == form.system_code.trim())
-                    .is_some_and(|system| system.has_extras);
+                    .find(|system| system.code == form.system_code.trim());
+                let system_has_extras = system.is_some_and(|system| system.has_extras);
                 let media_has_ss = media_has_ss(all_media_types, form.media_type.trim());
                 let media_is_cd = media_code_is_cd(all_media_types, form.media_type.trim());
                 let normal_track_count =
@@ -3811,7 +3852,10 @@ pub(crate) fn build_flat_changes(
                     })
                 } else if media_has_ss {
                     // XGD extras
-                    disc_service::parse_ss_extras(&s)
+                    disc_service::parse_typed_extras(&s, validation::dvd_extra_file_types())
+                } else if system.is_some_and(|system| system.has_dec_iso) && !media_is_cd {
+                    // Decrypted ISO hashes
+                    disc_service::parse_dec_iso_extras(&s)
                 } else {
                     Ok(Vec::new())
                 };
@@ -4869,6 +4913,7 @@ mod operation_delta_tests {
             has_primary_dmi: false,
             has_internal_serial: true,
             has_volume_label: true,
+            has_dec_iso: false,
             archives_dirty: false,
             dmi_lengths: Default::default(),
         }
