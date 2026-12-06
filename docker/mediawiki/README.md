@@ -13,16 +13,20 @@ silently changing existing databases:
 1. Waits for PostgreSQL to be ready.
 2. Checks if the `page` table exists in the `mediawiki` database.
 3. If not, runs `maintenance/install.php` to create the schema and admin account.
-4. Runs the schema updater once to create extension tables such as `openid_connect`.
+4. Runs the schema updater (`maintenance/run.php update --quick`) on every
+   start. It creates extension tables such as `openid_connect` on a new
+   install and applies pending core and extension schema changes after an
+   image upgrade. It does nothing when the schema is current.
 5. Starts Apache.
 
-On subsequent starts, the web container assumes the database is already on the
-MediaWiki 1.46 schema and starts without running the updater.
+If the updater fails, the container exits instead of serving. Back up the
+database before deploying a new MediaWiki version, because the automatic image
+rollback in `deploy.sh` does not reverse schema changes.
 OIDC client registration is owned by the phpBB container; MediaWiki does not
 write client rows into the application database.
 
 The MediaWiki base image and both authentication extensions are pinned to exact
-1.46-compatible revisions. The `REL1_46` OpenIDConnect PostgreSQL migration is
+1.47-compatible revisions. The `REL1_47` OpenIDConnect PostgreSQL migration is
 used without the workaround required by the old 1.42 extension.
 
 ## Usage
