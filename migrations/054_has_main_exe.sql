@@ -1,4 +1,12 @@
 -- Replace stylized LEGO with proper title Lego
+UPDATE systems
+SET archives_dirty = TRUE
+WHERE code IN (
+    SELECT d.system_code
+    FROM discs d
+    WHERE d.title LIKE '%LEGO%'
+);
+
 UPDATE discs
 SET title = replace(title, 'LEGO', 'Lego')
 WHERE title LIKE '%LEGO%';
