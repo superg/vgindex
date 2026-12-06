@@ -257,11 +257,11 @@
                 </div>
             </div>
             <div class="advanced-search-row">
-                <span>EXE Date</span>
+                <span>{% if filter_system_main_exe %}EXE Date{% else %}File Date{% endif %}</span>
                 <div class="count-range-controls">
-                    <input type="text" name="exe_date_min" value="{{ filter_exe_date_min }}" placeholder="YYYY-MM-DD" maxlength="10" pattern="[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?" title="YYYY, YYYY-MM, or YYYY-MM-DD" aria-label="Minimum EXE date">
+                    <input type="text" name="exe_date_min" value="{{ filter_exe_date_min }}" placeholder="YYYY-MM-DD" maxlength="10" pattern="[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?" title="YYYY, YYYY-MM, or YYYY-MM-DD" aria-label="Minimum {% if filter_system_main_exe %}EXE Date{% else %}File Date{% endif %}">
                     <span class="count-range-separator" aria-hidden="true">to</span>
-                    <input type="text" name="exe_date_max" value="{{ filter_exe_date_max }}" placeholder="YYYY-MM-DD" maxlength="10" pattern="[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?" title="YYYY, YYYY-MM, or YYYY-MM-DD" aria-label="Maximum EXE date">
+                    <input type="text" name="exe_date_max" value="{{ filter_exe_date_max }}" placeholder="YYYY-MM-DD" maxlength="10" pattern="[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?" title="YYYY, YYYY-MM, or YYYY-MM-DD" aria-label="Maximum {% if filter_system_main_exe %}EXE Date{% else %}File Date{% endif %}">
                 </div>
             </div>
 

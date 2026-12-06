@@ -1096,6 +1096,11 @@ fn build_review_template(
         ),
         error_count,
         show_exe_date: has_sys(|s| s.has_exe_date),
+        exe_date_label: if has_sys(|s| s.has_main_exe) {
+            "EXE Date"
+        } else {
+            "Latest File Date"
+        },
         exe_date: json_opt_str("exe_date"),
         internal_serial: json_opt_str("internal_serial"),
         volume_label: json_opt_str("volume_label"),
@@ -1722,6 +1727,7 @@ fn apply_review_diff_context(
                 template.show_edition = system.has_edition;
                 template.show_barcode = system.has_barcode;
                 template.show_exe_date = system.has_exe_date;
+                template.exe_date_label = system.exe_date_label();
                 template.show_edc = system.has_edc;
                 template.show_universal_hash = system.has_universal_hash;
                 template.show_protection = system.has_protection;
@@ -3210,6 +3216,7 @@ mod tests {
             media_types: vec!["DVD".to_string(), "BD".to_string()],
             has_extras: false,
             has_exe_date: true,
+            has_main_exe: false,
             has_sbi: true,
             has_pvd: true,
             has_edc: true,

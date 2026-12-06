@@ -169,6 +169,7 @@ pub(crate) struct DiscEditTemplate {
     pub show_error_count: bool,
     pub error_count: String,
     pub show_exe_date: bool,
+    pub exe_date_label: &'static str,
     pub exe_date: String,
     pub internal_serial: String,
     pub volume_label: String,
@@ -479,6 +480,7 @@ pub(crate) fn build_systems_json(all_systems: &[System]) -> (String, String) {
                 "has_edition": s.has_edition,
                 "has_barcode": s.has_barcode,
                 "has_exe_date": s.has_exe_date,
+                "has_main_exe": s.has_main_exe,
                 "has_edc": s.has_edc,
                 "has_error_count": s.has_error_count,
                 "has_universal_hash": s.has_universal_hash,
@@ -1282,6 +1284,7 @@ async fn edit_page(
                 .map(|e| e.to_string())
                 .unwrap_or_default(),
             show_exe_date: detail.system.has_exe_date,
+            exe_date_label: detail.system.exe_date_label(),
             exe_date: detail.disc.exe_date.clone().unwrap_or_default(),
             internal_serial: detail.disc.internal_serial.clone().unwrap_or_default(),
             volume_label: detail.disc.volume_label.clone().unwrap_or_default(),
@@ -1686,7 +1689,11 @@ fn validate_form_with_options(
         let s = s.trim();
         if !s.is_empty() {
             if let Err(e) = validation::validate_exe_date(s) {
-                errors.push(format!("EXE Date: {}", e));
+                let label = all_systems
+                    .iter()
+                    .find(|sys| sys.code == system_code)
+                    .map_or("Latest File Date", |sys| sys.exe_date_label());
+                errors.push(format!("{}: {}", label, e));
             }
         }
     }
@@ -2282,6 +2289,7 @@ async fn render_form_with_context(
         show_error_count,
         error_count: form.error_count.clone().unwrap_or_default(),
         show_exe_date: has_sys(|s| s.has_exe_date),
+        exe_date_label: system.as_ref().map_or("Latest File Date", |s| s.exe_date_label()),
         exe_date: form.exe_date.clone().unwrap_or_default(),
         internal_serial: form.internal_serial.clone().unwrap_or_default(),
         volume_label: form.volume_label.clone().unwrap_or_default(),
@@ -3217,6 +3225,7 @@ async fn add_page(
             show_error_count,
             error_count: String::new(),
             show_exe_date: has_sys(|s| s.has_exe_date),
+            exe_date_label: "Latest File Date",
             exe_date: String::new(),
             internal_serial: String::new(),
             volume_label: String::new(),
@@ -4890,6 +4899,7 @@ mod operation_delta_tests {
             media_types: vec!["DVD".to_string()],
             has_extras: false,
             has_exe_date: true,
+            has_main_exe: false,
             has_sbi: true,
             has_pvd: true,
             has_edc: true,

@@ -1045,6 +1045,7 @@ mod tests {
             media_types: vec!["cd".to_string(), "gdrom".to_string(), "dvd5".to_string()],
             has_extras: false,
             has_exe_date: false,
+            has_main_exe: false,
             has_sbi,
             has_pvd: false,
             has_edc: false,

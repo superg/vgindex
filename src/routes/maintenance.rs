@@ -1772,7 +1772,11 @@ const SYSTEM_FLAGS: &[SystemFlagDefinition] = &[
     },
     SystemFlagDefinition {
         field: "has_exe_date",
-        label: "EXE Date",
+        label: "File Date",
+    },
+    SystemFlagDefinition {
+        field: "has_main_exe",
+        label: "Main EXE Date",
     },
     SystemFlagDefinition {
         field: "has_internal_serial",
@@ -1928,14 +1932,14 @@ const INSERT_SYSTEM_SQL: &str = "
          has_error_count, has_universal_hash, has_protection,
          has_sector_ranges, has_sbi, has_pvd, has_header, has_bca, has_dmi,
          has_sample_start, has_offset_extra, has_internal_serial, has_volume_label,
-         has_dec_iso, has_extras, archives_dirty)
+         has_dec_iso, has_main_exe, has_extras, archives_dirty)
     VALUES
         ($1, $2, $3, $4, $5, $6,
          $7, $8, $9, $10,
          $11, $12, $13, $14, $15, $16,
          $17, $18, $19,
          $20, $21, $22, $23, $24, $25,
-         $26, $27, $28, $29, $30, $31, TRUE)";
+         $26, $27, $28, $29, $30, $31, $32, TRUE)";
 
 const UPDATE_SYSTEM_SQL: &str = "
     UPDATE systems
@@ -1968,6 +1972,7 @@ const UPDATE_SYSTEM_SQL: &str = "
         has_internal_serial = $28,
         has_volume_label = $29,
         has_dec_iso = $30,
+        has_main_exe = $31,
         archives_dirty = TRUE
     WHERE code = $1";
 
@@ -2911,6 +2916,7 @@ fn system_flag_value(system: &System, field: &str) -> bool {
         "has_barcode" => system.has_barcode,
         "has_version" => system.has_version,
         "has_exe_date" => system.has_exe_date,
+        "has_main_exe" => system.has_main_exe,
         "has_edc" => system.has_edc,
         "has_error_count" => system.has_error_count,
         "has_universal_hash" => system.has_universal_hash,
@@ -3453,6 +3459,7 @@ fn bind_system_fields<'q>(
         .bind(row.flag("has_internal_serial"))
         .bind(row.flag("has_volume_label"))
         .bind(row.flag("has_dec_iso"))
+        .bind(row.flag("has_main_exe"))
 }
 
 async fn save_validated_lookup_rows(
@@ -3757,6 +3764,7 @@ mod tests {
             media_types: vec!["cd".to_string()],
             has_extras: false,
             has_exe_date: false,
+            has_main_exe: false,
             has_sbi: false,
             has_pvd: false,
             has_edc: false,

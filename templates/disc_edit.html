@@ -510,7 +510,7 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
     </div>
 
     <div class="inline-field{% if !self.highlight_class("exe_date").is_empty() %} {{ self.highlight_class("exe_date") }}{% endif %}" data-add-requires-system-media data-field-flag="has_exe_date"{% if !show_exe_date %} style="display:none"{% endif %}>
-        <span class="inline-field-label">EXE Date</span>
+        <span class="inline-field-label" data-exe-date-label>{{ exe_date_label }}</span>
         <div class="inline-field-values">
             <input type="text" name="exe_date" value="{{ exe_date }}" placeholder="YYYY-MM-DD">
             {% for ann in self.annotations_for("exe_date") %}
