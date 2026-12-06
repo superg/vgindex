@@ -403,6 +403,7 @@ pub struct System {
     pub media_types: Vec<String>,
     pub has_extras: bool,
     pub has_exe_date: bool,
+    pub has_main_exe: bool,
     pub has_sbi: bool,
     pub has_pvd: bool,
     pub has_edc: bool,
@@ -433,6 +434,14 @@ pub struct System {
 }
 
 impl System {
+    pub fn exe_date_label(&self) -> &'static str {
+        if self.has_main_exe {
+            "EXE Date"
+        } else {
+            "Latest File Date"
+        }
+    }
+
     pub fn supports_media_type(&self, media_type: &MediaType) -> bool {
         self.media_types
             .iter()
@@ -1280,6 +1289,7 @@ mod tests {
             media_types: media_types.iter().map(|code| code.to_string()).collect(),
             has_extras: false,
             has_exe_date: false,
+            has_main_exe: false,
             has_sbi: false,
             has_pvd: false,
             has_edc: false,

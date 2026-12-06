@@ -2214,6 +2214,7 @@ mod tests {
                 media_types: vec!["dvd9".to_string()],
                 has_extras: false,
                 has_exe_date: false,
+                has_main_exe: false,
                 has_sbi: false,
                 has_pvd: false,
                 has_edc: false,

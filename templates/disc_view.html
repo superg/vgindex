@@ -71,7 +71,7 @@
             <tr><td><strong>Errors</strong></td><td>{{ error_count }}</td></tr>
             {% endif %}
             {% if show_exe_date && !exe_date.is_empty() %}
-            <tr><td><strong>EXE Date</strong></td><td>{{ exe_date }}</td></tr>
+            <tr><td><strong>{{ exe_date_label }}</strong></td><td>{{ exe_date }}</td></tr>
             {% endif %}
             {% if show_edc && !edc_display.is_empty() %}
             <tr><td><strong>EDC</strong></td><td>{{ edc_display }}</td></tr>

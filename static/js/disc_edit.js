@@ -820,6 +820,10 @@ function applySystemFieldVisibility() {
         }
         setFormFieldVisible(el, show);
     });
+    var exeDateLabel = document.querySelector('[data-exe-date-label]');
+    if (exeDateLabel) {
+        exeDateLabel.textContent = flags.has_main_exe ? 'EXE Date' : 'Latest File Date';
+    }
 }
 
 function applyMediaFieldVisibility() {

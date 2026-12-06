@@ -1177,6 +1177,7 @@ struct DiscsTemplate {
     systems_media_json: String,
     letters: Vec<(String, bool)>,
     filter_system: String,
+    filter_system_main_exe: bool,
     filter_region: String,
     filter_language: String,
     filter_media: String,
@@ -2329,6 +2330,11 @@ async fn discs_page_response(
         .find(|system| system.code == filter_system)
         .map(|system| system.media_types.clone());
 
+    let selected_system_main_exe = sys_rows
+        .iter()
+        .find(|system| system.code == filter_system)
+        .map_or(false, |system| system.has_main_exe);
+
     let systems: Vec<SystemOption> = sys_rows
         .into_iter()
         .map(|s| SystemOption {
@@ -3302,6 +3308,7 @@ async fn discs_page_response(
                 .map(|s| (s.to_string(), filter_letter == *s))
                 .collect(),
             filter_system,
+            filter_system_main_exe: selected_system_main_exe,
             filter_region,
             filter_language,
             filter_media,
@@ -3421,6 +3428,7 @@ struct SystemDropdownRow {
     manufacturer: String,
     name: String,
     media_types: Vec<String>,
+    has_main_exe: bool,
 }
 
 #[derive(Clone, sqlx::FromRow)]
@@ -3446,7 +3454,7 @@ struct DiscReferenceData {
 
 async fn load_disc_reference_data(pool: &sqlx::PgPool) -> AppResult<DiscReferenceData> {
     let systems = sqlx::query_as(
-        "SELECT code, manufacturer, name, media_types FROM systems
+        "SELECT code, manufacturer, name, media_types, has_main_exe FROM systems
          ORDER BY LOWER(CONCAT_WS(' ', NULLIF(manufacturer, ''), name))",
     )
     .fetch_all(pool);
