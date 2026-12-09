@@ -1177,6 +1177,7 @@ fn build_review_template(
         show_submit_as: false,
         submit_as_username: String::new(),
         show_save_as_draft: false,
+        show_submit_to_queue: false,
 
         submit_button_text: String::new(),
         validation_errors: vec![],
