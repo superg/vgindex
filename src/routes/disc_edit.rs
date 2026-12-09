@@ -219,6 +219,7 @@ pub(crate) struct DiscEditTemplate {
     pub show_submit_as: bool,
     pub submit_as_username: String,
     pub show_save_as_draft: bool,
+    pub show_submit_to_queue: bool,
 
     pub submit_button_text: String,
     pub validation_errors: Vec<String>,
@@ -1399,6 +1400,7 @@ async fn edit_page(
             show_submit_as: false,
             submit_as_username: String::new(),
             show_save_as_draft: false,
+            show_submit_to_queue: false,
 
             submit_button_text: if user.role.can_edit_directly() {
                 "Save".into()
@@ -2374,6 +2376,7 @@ async fn render_form_with_context(
         show_submit_as: is_add_mode && can_moderate && draft_context.is_none(),
         submit_as_username: submit_as_username_for_form(&current_user.username, form, can_moderate),
         show_save_as_draft: is_add_mode && !can_edit_directly,
+        show_submit_to_queue: is_add_mode && can_edit_directly && draft_context.is_none(),
 
         submit_button_text: if is_add_mode {
             "Submit".into()
@@ -3279,6 +3282,7 @@ async fn add_page(
                 String::new()
             },
             show_save_as_draft: !user.role.can_edit_directly(),
+            show_submit_to_queue: user.role.can_edit_directly(),
 
             submit_button_text: "Submit".into(),
             validation_errors: vec![],
@@ -3374,6 +3378,10 @@ async fn add_submit(
 
     let save_as_draft = post.action == "draft";
     if save_as_draft && user.role.can_edit_directly() {
+        return Err(AppError::Forbidden);
+    }
+    let submit_to_queue = post.action == "queue";
+    if submit_to_queue && !user.role.can_edit_directly() {
         return Err(AppError::Forbidden);
     }
 
@@ -3526,7 +3534,11 @@ async fn add_submit(
         add_match.as_ref(),
     );
 
-    if draft_submission.is_none() && user.role.can_edit_directly() && !is_verification {
+    if draft_submission.is_none()
+        && user.role.can_edit_directly()
+        && !is_verification
+        && !submit_to_queue
+    {
         let linked_validation_errors = approval_conflicts_to_linked_validation_errors(
             queue_service::find_approval_conflicts(
                 &state.pool,
@@ -3646,7 +3658,7 @@ async fn add_submit(
         return Ok(Redirect::to(&user_queue_url(&user.username)).into_response());
     }
 
-    if user.role.can_edit_directly() && !is_verification {
+    if user.role.can_edit_directly() && !is_verification && !submit_to_queue {
         match queue_service::create_and_approve_submission(
             &state.pool,
             SubmissionType::Disc,
@@ -7183,6 +7195,23 @@ mod operation_delta_tests {
 
         assert!(css.contains(".disc-edit .submit-as-picker"));
         assert!(css.contains(".disc-edit .submit-as-picker select.submit-as-user-select"));
+    }
+
+    #[test]
+    fn add_form_queue_button_is_gated_orange_and_after_submit() {
+        let template = include_str!("../../templates/disc_edit.html");
+        let css = include_str!("../../static/css/app.css");
+
+        let guard_pos = template.find("{% if show_submit_to_queue %}").unwrap();
+        let queue_pos = template
+            .find(r#"<button type="submit" name="action" value="queue" class="btn-draft">Queue</button>"#)
+            .unwrap();
+        let submit_pos = template
+            .find(r#"<button type="submit" name="action" value="save">{{ submit_button_text }}</button>"#)
+            .unwrap();
+        assert!(submit_pos < guard_pos);
+        assert!(guard_pos < queue_pos);
+        assert!(css.contains(".disc-edit .form-actions .btn-draft"));
     }
 
     #[test]

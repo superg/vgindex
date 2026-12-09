@@ -2181,7 +2181,9 @@ document.addEventListener('DOMContentLoaded', function () {
             var submitter = event.submitter;
             if (submitter
                 && submitter.name === 'action'
-                && (submitter.value === 'validate' || submitter.value === 'save')) {
+                && (submitter.value === 'validate'
+                    || submitter.value === 'save'
+                    || submitter.value === 'queue')) {
                 saveDumpLogSession(form);
             }
             if (submitter && submitter.name) {
