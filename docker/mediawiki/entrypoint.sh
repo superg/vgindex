@@ -78,21 +78,22 @@ install_wiki() {
     echo "MediaWiki entrypoint: install completed."
 }
 
-initialize_schema() {
-    echo "MediaWiki entrypoint: initializing extension schema..."
+run_db_update() {
+    echo "MediaWiki entrypoint: running database updater..."
+    cd /var/www/html
     php maintenance/run.php update --quick
-    echo "MediaWiki entrypoint: extension schema initialized."
+    echo "MediaWiki entrypoint: database schema is up to date."
 }
 
-freshly_installed=false
+run_update="${MEDIAWIKI_RUN_DB_UPDATE:-false}"
 if ! db_initialized; then
     install_wiki
-    freshly_installed=true
+    run_update=true
 fi
 
 install_config
-if [[ "$freshly_installed" == "true" ]]; then
-    initialize_schema
+if [[ "$run_update" == "true" ]]; then
+    run_db_update
 fi
 
 exec "$@"

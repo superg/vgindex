@@ -179,6 +179,7 @@ services:
       - MEDIAWIKI_SMTP_USER=${MEDIAWIKI_SMTP_USER:-${SMTP_USER:-}}
       - MEDIAWIKI_SMTP_PASSWORD=${MEDIAWIKI_SMTP_PASSWORD:-${SMTP_PASSWORD:-}}
       - MEDIAWIKI_SMTP_STARTTLS=${MEDIAWIKI_SMTP_STARTTLS:-}
+      - MEDIAWIKI_RUN_DB_UPDATE=true
     volumes:
       - mediawiki_uploads:/var/www/html/images
       - ./docker/mediawiki/LocalSettings.php:/etc/mediawiki/LocalSettings.php:ro

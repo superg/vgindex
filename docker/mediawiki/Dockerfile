@@ -1,4 +1,4 @@
-FROM mediawiki:1.46.2@sha256:276fd8c601efd6a607747f5b0a9de4649b80d4927b905fba0e77a62c0adf4af7
+FROM mediawiki:1.47.0@sha256:88b61b3a523c170d60fd8770c632da393bf00d959c9fc4fb52ebf53bd8aaa115
 
 RUN set -eux; \
     apt-get update; \
@@ -13,12 +13,12 @@ COPY --from=composer:2@sha256:7725eb4545c438629ae8bde3ef0bb9a5038ef566126ad87844
 
 RUN set -eux; \
     cd /var/www/html/extensions; \
-    git clone --branch REL1_46 \
+    git clone --branch REL1_47 \
         https://github.com/wikimedia/mediawiki-extensions-PluggableAuth PluggableAuth; \
-    git -C PluggableAuth checkout --detach b1f17d7930e25fbc495a1b872316251fcc546694; \
-    git clone --branch REL1_46 \
+    git -C PluggableAuth checkout --detach 22583e49789313f1697b18bf5cf77f19ec5b450e; \
+    git clone --branch REL1_47 \
         https://github.com/wikimedia/mediawiki-extensions-OpenIDConnect OpenIDConnect; \
-    git -C OpenIDConnect checkout --detach ebf21a832f26a17541ab03f9b0a45dbb88b2dcdf; \
+    git -C OpenIDConnect checkout --detach d0c01e5b5179c5e809c5f0b735e857b63f079c11; \
     cd OpenIDConnect && \
     COMPOSER_ALLOW_SUPERUSER=1 composer remove --dev --no-update --no-interaction \
         mediawiki/mediawiki-codesniffer \

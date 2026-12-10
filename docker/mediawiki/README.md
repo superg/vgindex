@@ -22,7 +22,7 @@ OIDC client registration is owned by the phpBB container; MediaWiki does not
 write client rows into the application database.
 
 The MediaWiki base image and both authentication extensions are pinned to exact
-1.46-compatible revisions. The `REL1_46` OpenIDConnect PostgreSQL migration is
+1.47-compatible revisions. The `REL1_47` OpenIDConnect PostgreSQL migration is
 used without the workaround required by the old 1.42 extension.
 
 ## Usage
