@@ -1795,18 +1795,7 @@ fn validate_form_with_options(
                     Some(size) if extras.iter().any(|extra| extra.size != size) => Err(format!(
                         "Decrypted ISO size must match the Encrypted ISO size ({size})"
                     )),
-                    _ => match &iso_hashes {
-                        (Some(crc), Some(md5), Some(sha1))
-                            if extras.iter().any(|extra| {
-                                extra.crc32.eq_ignore_ascii_case(crc)
-                                    && extra.md5.eq_ignore_ascii_case(md5)
-                                    && extra.sha1.eq_ignore_ascii_case(sha1)
-                            }) =>
-                        {
-                            Err("Decrypted ISO hashes must differ from the Encrypted ISO".to_string())
-                        }
-                        _ => Ok(extras),
-                    },
+                    _ => Ok(extras),
                 }
             })
         } else {
