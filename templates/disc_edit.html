@@ -594,7 +594,7 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
     </div>
 
     <div class="disc-form-section" aria-label="Ring codes" data-add-requires-system-media>
-    <div{% if !self.highlight_class("ring_codes").is_empty() %} class="{{ self.highlight_class("ring_codes") }}"{% endif %}>
+    <div{% if !self.highlight_class("ring_codes").is_empty() && submission_type_display != "Edit" %} class="{{ self.highlight_class("ring_codes") }}"{% endif %}>
     <fieldset>
         <legend>Ring Codes</legend>
         <div class="table-scroll table-scroll-compact">

@@ -1865,7 +1865,7 @@ header .site-nav-top {
 }
 .site-banner img {
     display: block;
-    height: var(--logo-height);
+    height: clamp(30px, 10vw, var(--logo-height));
     width: auto;
 }
 
@@ -2305,14 +2305,39 @@ nav .quick-search {
     align-items: center;
     margin: 0;
     flex-shrink: 0;
+    position: relative;
+}
+nav .quick-search .quick-search-button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 2rem;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    color: var(--pico-muted-color);
+    cursor: pointer;
+}
+nav .quick-search .quick-search-button:hover,
+nav .quick-search .quick-search-button:focus-visible {
+    color: var(--pico-primary);
+}
+nav .quick-search .quick-search-button:focus-visible {
+    outline: 2px solid var(--pico-primary);
 }
 nav .quick-search input[type="text"] {
     margin: 0;
-    padding: 0 0.5rem;
+    padding: 0 2rem 0 0.5rem;
     height: var(--nav-bar-height);
     box-sizing: border-box;
     font-size: 0.9rem;
-    width: clamp(100px, 18vw, 200px);
+    width: clamp(120px, 18vw, 200px);
     border: 1.5px solid #9fb1c3;
     background-color: var(--pico-form-element-background-color);
     box-shadow: inset 0 1px 2px rgba(0,0,0,0.08);
