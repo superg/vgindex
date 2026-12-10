@@ -175,7 +175,10 @@
         <tbody>
             {% for row in track_rows %}
             {% if row.is_session_header %}
-            <tr class="tracks-session-row"><td colspan="{{ track_col_vis.visible_count }}"><strong>{{ row.session_label }}</strong></td></tr>
+            <tr class="tracks-session-row">
+                <td><span class="tracks-session-label"><strong>{{ row.session_label }}</strong></span></td>
+                {% for _ in 1..track_col_vis.visible_count %}<td></td>{% endfor %}
+            </tr>
             {% else if row.is_total_row %}
             <tr class="tracks-total-row">
                 {% if track_col_vis.track_num %}<td></td>{% endif %}

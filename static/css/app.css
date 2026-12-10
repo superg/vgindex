@@ -1823,6 +1823,12 @@ nav[aria-label="Pagination"] ul {
 [data-theme="dark"] .disc-view .tracks-table.striped tbody tr.tracks-session-row td {
     background: #181C24 !important;
 }
+.tracks-table .tracks-session-label {
+    display: block;
+    width: 0;
+    overflow: visible;
+    white-space: nowrap;
+}
 .tracks-table .tracks-total-row td {
     border-top: var(--pico-border-width) solid var(--pico-form-element-border-color);
 }
