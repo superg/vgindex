@@ -85,11 +85,15 @@ run_db_update() {
     echo "MediaWiki entrypoint: database schema is up to date."
 }
 
+run_update="${MEDIAWIKI_RUN_DB_UPDATE:-false}"
 if ! db_initialized; then
     install_wiki
+    run_update=true
 fi
 
 install_config
-run_db_update
+if [[ "$run_update" == "true" ]]; then
+    run_db_update
+fi
 
 exec "$@"

@@ -13,15 +13,11 @@ silently changing existing databases:
 1. Waits for PostgreSQL to be ready.
 2. Checks if the `page` table exists in the `mediawiki` database.
 3. If not, runs `maintenance/install.php` to create the schema and admin account.
-4. Runs the schema updater (`maintenance/run.php update --quick`) on every
-   start. It creates extension tables such as `openid_connect` on a new
-   install and applies pending core and extension schema changes after an
-   image upgrade. It does nothing when the schema is current.
+4. Runs the schema updater once to create extension tables such as `openid_connect`.
 5. Starts Apache.
 
-If the updater fails, the container exits instead of serving. Back up the
-database before deploying a new MediaWiki version, because the automatic image
-rollback in `deploy.sh` does not reverse schema changes.
+On subsequent starts, the web container assumes the database is already on the
+MediaWiki 1.46 schema and starts without running the updater.
 OIDC client registration is owned by the phpBB container; MediaWiki does not
 write client rows into the application database.
 
