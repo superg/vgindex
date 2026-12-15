@@ -368,6 +368,8 @@ pub struct DiscsQuery {
     pub title_mode: Option<String>,
     pub title_foreign: Option<String>,
     pub title_foreign_mode: Option<String>,
+    pub title_stylized: Option<String>,
+    pub title_stylized_mode: Option<String>,
     pub disc_number: Option<String>,
     pub disc_title: Option<String>,
     pub disc_title_mode: Option<String>,
@@ -575,10 +577,12 @@ fn quick_search_clause(bind_idx: u32, hash_candidate_bind_idx: Option<u32>) -> S
     let bind = format!("${bind_idx}");
     let title_match = accent_aware_contains("d.title", &bind);
     let title_foreign_match = accent_aware_contains("d.title_foreign", &bind);
+    let title_stylized_match = accent_aware_contains("d.title_stylized", &bind);
     let serial_like = like_contains(&bind);
     let mut clause = format!(
         r#"({title_match}
              OR {title_foreign_match}
+             OR {title_stylized_match}
              OR compact_disc_array_search(d.serial) {serial_like}"#
     );
 
@@ -701,6 +705,7 @@ fn add_universal_hash_clause(
 enum ScalarTextField {
     Title,
     ForeignTitle,
+    StylizedTitle,
     DiscNumber,
     DiscTitle,
     ForeignDiscTitle,
@@ -715,6 +720,7 @@ impl ScalarTextField {
         match self {
             Self::Title => "title",
             Self::ForeignTitle => "title_foreign",
+            Self::StylizedTitle => "title_stylized",
             Self::DiscNumber => "disc_number",
             Self::DiscTitle => "disc_title",
             Self::ForeignDiscTitle => "disc_title_foreign",
@@ -728,6 +734,7 @@ impl ScalarTextField {
     fn capability(self) -> Option<&'static str> {
         match self {
             Self::Title
+            | Self::StylizedTitle
             | Self::FilenameSuffix
             | Self::VolumeLabel
             | Self::InternalSerial
@@ -742,7 +749,11 @@ impl ScalarTextField {
     fn uses_accent_folding(self) -> bool {
         matches!(
             self,
-            Self::Title | Self::ForeignTitle | Self::DiscTitle | Self::ForeignDiscTitle
+            Self::Title
+                | Self::ForeignTitle
+                | Self::StylizedTitle
+                | Self::DiscTitle
+                | Self::ForeignDiscTitle
         )
     }
 }
@@ -782,7 +793,7 @@ fn scalar_text_any_clause(field: ScalarTextField) -> String {
 fn add_scalar_text_clauses(
     where_clauses: &mut Vec<String>,
     bind_idx: &mut u32,
-    filters: [(ScalarTextField, bool, TextMatchMode); 9],
+    filters: [(ScalarTextField, bool, TextMatchMode); 10],
 ) {
     for (field, active, mode) in filters {
         match mode {
@@ -1193,6 +1204,8 @@ struct DiscsTemplate {
     title_mode: String,
     filter_title_foreign: String,
     title_foreign_mode: String,
+    filter_title_stylized: String,
+    title_stylized_mode: String,
     filter_disc_number: String,
     filter_disc_title: String,
     disc_title_mode: String,
@@ -1277,6 +1290,8 @@ impl DiscsTemplate {
             title_mode: &self.title_mode,
             title_foreign: &self.filter_title_foreign,
             title_foreign_mode: &self.title_foreign_mode,
+            title_stylized: &self.filter_title_stylized,
+            title_stylized_mode: &self.title_stylized_mode,
             disc_number: &self.filter_disc_number,
             disc_title: &self.filter_disc_title,
             disc_title_mode: &self.disc_title_mode,
@@ -1376,6 +1391,8 @@ struct DiscsUrlOptions<'a> {
     title_mode: &'a str,
     title_foreign: &'a str,
     title_foreign_mode: &'a str,
+    title_stylized: &'a str,
+    title_stylized_mode: &'a str,
     disc_number: &'a str,
     disc_title: &'a str,
     disc_title_mode: &'a str,
@@ -1489,6 +1506,8 @@ fn build_discs_url(options: DiscsUrlOptions<'_>) -> String {
             ("title_mode", options.title_mode),
             ("title_foreign", options.title_foreign),
             ("title_foreign_mode", options.title_foreign_mode),
+            ("title_stylized", options.title_stylized),
+            ("title_stylized_mode", options.title_stylized_mode),
             ("disc_number", options.disc_number),
             ("disc_title", options.disc_title),
             ("disc_title_mode", options.disc_title_mode),
@@ -1553,6 +1572,7 @@ struct DiscRow {
     id: i32,
     title: String,
     title_foreign: String,
+    title_stylized: String,
     system_code: String,
     system_display: String,
     dumped_by_me: bool,
@@ -1687,6 +1707,7 @@ fn build_disc_csv(rows: &[RawDiscRow], flags_by_disc: &HashMap<i32, DiscFlags>) 
             "Region",
             "Title",
             "Foreign Title",
+            "Stylized Title",
             "System",
             "Version",
             "Edition",
@@ -1737,6 +1758,7 @@ fn build_disc_csv(rows: &[RawDiscRow], flags_by_disc: &HashMap<i32, DiscFlags>) 
         } else {
             ""
         };
+        let stylized_title = row.title_stylized.as_deref().unwrap_or_default();
         let system =
             crate::db::models::short_system_display(&row.system_short_name, &row.system_code);
         let version = row.version.as_deref().unwrap_or_default();
@@ -1760,6 +1782,7 @@ fn build_disc_csv(rows: &[RawDiscRow], flags_by_disc: &HashMap<i32, DiscFlags>) 
                 &regions,
                 &title,
                 foreign_title,
+                stylized_title,
                 &system,
                 version,
                 edition,
@@ -2095,6 +2118,14 @@ async fn discs_page_response(
         .as_deref()
         .map(|value| scalar_text_bind_value(value, title_foreign_exact));
     let filter_title_foreign = title_foreign_bind.clone().unwrap_or_default();
+    let title_stylized_mode = TextMatchMode::from_query(query.title_stylized_mode.as_deref());
+    let active_title_stylized = active_verbatim_filter(query.title_stylized.as_ref())
+        .filter(|_| title_stylized_mode.searches_text());
+    let title_stylized_exact = title_stylized_mode.is_exact();
+    let title_stylized_bind = active_title_stylized
+        .as_deref()
+        .map(|value| scalar_text_bind_value(value, title_stylized_exact));
+    let filter_title_stylized = title_stylized_bind.clone().unwrap_or_default();
     let active_disc_number = active_verbatim_filter(query.disc_number.as_ref());
     let disc_number_bind = active_disc_number
         .as_deref()
@@ -2487,6 +2518,11 @@ async fn discs_page_response(
                 title_foreign_mode,
             ),
             (
+                ScalarTextField::StylizedTitle,
+                active_title_stylized.is_some(),
+                title_stylized_mode,
+            ),
+            (
                 ScalarTextField::DiscNumber,
                 active_disc_number.is_some(),
                 TextMatchMode::Exact,
@@ -2712,6 +2748,16 @@ async fn discs_page_response(
             }
         })
         .unwrap_or_default();
+    let count_key_title_stylized = title_stylized_bind
+        .as_deref()
+        .map(|value| {
+            if title_stylized_mode.is_case_sensitive() {
+                value.to_string()
+            } else {
+                value.to_lowercase()
+            }
+        })
+        .unwrap_or_default();
     let count_key_disc_number = disc_number_bind.clone().unwrap_or_default();
     let count_key_disc_title = disc_title_bind
         .as_deref()
@@ -2830,6 +2876,8 @@ async fn discs_page_response(
             title_mode: title_mode.as_query_value(),
             title_foreign: &count_key_title_foreign,
             title_foreign_mode: title_foreign_mode.as_query_value(),
+            title_stylized: &count_key_title_stylized,
+            title_stylized_mode: title_stylized_mode.as_query_value(),
             disc_number: &count_key_disc_number,
             disc_title: &count_key_disc_title,
             disc_title_mode: disc_title_mode.as_query_value(),
@@ -2943,6 +2991,7 @@ async fn discs_page_response(
     let sql_select = format!(
         "{sort_cte} SELECT d.id, d.title, d.disc_number, d.disc_title, d.filename_suffix,
                 d.title_foreign,
+                d.title_stylized,
                 s.has_title_foreign, s.has_disc_number, s.has_disc_title, s.has_edition, s.has_serial,
                 s.code AS system_code,
                 s.short_name AS system_short_name,
@@ -3012,6 +3061,9 @@ async fn discs_page_response(
     }
     if let Some(title_foreign) = &title_foreign_bind {
         bind_queries!(title_foreign.clone());
+    }
+    if let Some(title_stylized) = &title_stylized_bind {
+        bind_queries!(title_stylized.clone());
     }
     if let Some(disc_number) = &disc_number_bind {
         bind_queries!(disc_number.clone());
@@ -3145,6 +3197,8 @@ async fn discs_page_response(
             title_mode: title_mode.as_query_value(),
             title_foreign: &filter_title_foreign,
             title_foreign_mode: title_foreign_mode.as_query_value(),
+            title_stylized: &filter_title_stylized,
+            title_stylized_mode: title_stylized_mode.as_query_value(),
             disc_number: &filter_disc_number,
             disc_title: &filter_disc_title,
             disc_title_mode: disc_title_mode.as_query_value(),
@@ -3257,6 +3311,7 @@ async fn discs_page_response(
             } else {
                 String::new()
             },
+            title_stylized: r.title_stylized.unwrap_or_default(),
             system_display: crate::db::models::short_system_display(
                 &r.system_short_name,
                 &r.system_code,
@@ -3324,6 +3379,8 @@ async fn discs_page_response(
             title_mode: title_mode.as_query_value().to_string(),
             filter_title_foreign,
             title_foreign_mode: title_foreign_mode.as_query_value().to_string(),
+            filter_title_stylized,
+            title_stylized_mode: title_stylized_mode.as_query_value().to_string(),
             filter_disc_number,
             filter_disc_title,
             disc_title_mode: disc_title_mode.as_query_value().to_string(),
@@ -3408,6 +3465,7 @@ struct RawDiscRow {
     disc_title: Option<String>,
     filename_suffix: Option<String>,
     title_foreign: Option<String>,
+    title_stylized: Option<String>,
     has_title_foreign: bool,
     has_disc_number: bool,
     has_disc_title: bool,
@@ -3751,6 +3809,16 @@ mod tests {
         let title_foreign = template
             .find("id=\"title-foreign-filter-label\">Foreign Title</span>")
             .unwrap();
+        let title_stylized = template
+            .find("id=\"title-stylized-filter-label\">Stylized Title</span>")
+            .unwrap();
+        let disc_number = template.find("<span>Disc Number</span>").unwrap();
+        let disc_title = template
+            .find("id=\"disc-title-filter-label\">Disc Title</span>")
+            .unwrap();
+        let internal_serial = template
+            .find("id=\"internal-serial-filter-label\">Internal Serial</span>")
+            .unwrap();
         let serial = template
             .find("id=\"serial-filter-label\">Disc Serial</span>")
             .unwrap();
@@ -3778,7 +3846,10 @@ mod tests {
         assert!(
             dumper < title
                 && title < title_foreign
-                && title_foreign < serial
+                && title_foreign < title_stylized
+                && title_stylized < disc_number
+                && disc_number < disc_title
+                && disc_title < serial
                 && serial < edition
                 && edition < barcode
                 && barcode < tracks
@@ -3793,7 +3864,8 @@ mod tests {
                 && mastering_sid < toolstamp
                 && toolstamp < mould_sid
                 && mould_sid < additional_mould
-                && additional_mould < universal_hash
+                && internal_serial < universal_hash
+                && universal_hash < tracks
         );
         assert!(template.contains("<option value=\"\">All Languages</option>"));
         assert!(template.contains("<option value=\"none\""));
@@ -3807,6 +3879,8 @@ mod tests {
         assert_eq!(template.matches("name=\"title_mode\"").count(), 3);
         assert_eq!(template.matches("name=\"title_foreign\"").count(), 3);
         assert_eq!(template.matches("name=\"title_foreign_mode\"").count(), 3);
+        assert_eq!(template.matches("name=\"title_stylized\"").count(), 3);
+        assert_eq!(template.matches("name=\"title_stylized_mode\"").count(), 3);
         assert_eq!(template.matches("name=\"serial\"").count(), 3);
         assert_eq!(template.matches("name=\"serial_mode\"").count(), 3);
         assert_eq!(template.matches("name=\"edition\"").count(), 3);
@@ -3863,6 +3937,7 @@ mod tests {
 
         for (field, id) in [
             ("title_foreign", "title-foreign"),
+            ("title_stylized", "title-stylized"),
             ("disc_title", "disc-title"),
             ("disc_title_foreign", "disc-title-foreign"),
             ("filename_suffix", "filename-suffix"),
@@ -4065,6 +4140,8 @@ mod tests {
                 title_mode: "exact",
                 title_foreign: "Foreign Title",
                 title_foreign_mode: "exact",
+                title_stylized: "Stylized Title",
+                title_stylized_mode: "exact",
                 disc_number: "2",
                 disc_title: "Bonus Disc",
                 disc_title_mode: "exact",
@@ -4111,7 +4188,7 @@ mod tests {
                 page: 2,
                 advanced: true,
             }),
-            "/discs?system=PS2&region=us&language=en&media=dvd9&category=Bonus%20Discs&status=Verified&letter=%23&dumper=A%2FB&title=Game%20Title%21&title_mode=exact&title_foreign=Foreign%20Title&title_foreign_mode=exact&disc_number=2&disc_title=Bonus%20Disc&disc_title_mode=exact&disc_title_foreign=Foreign%20Disc%20Title&disc_title_foreign_mode=exact&serial=SLUS%2012345&serial_mode=exact&edition=Limited%20Edition&edition_mode=exact&barcode=0%2012345%2067890&barcode_mode=exact&universal_hash=AABBCCDDEEFF00112233445566778899AABBCCDD&tracks_min=2&tracks_max=8&errors_min=3&errors_max=12&edc=no&protection=SecuROM%207%2B&comments=Disc%20%26%20manual&contents=Game%20data%20%26%20extras&mastering_code=MASTER%20%20L0&mastering_sid=IFPI%20L123&toolstamp=A%201&mould_sid=IFPI%201234&additional_mould=A2&offset_min=123&offset_max=123&volume_label=GAME_DISC&volume_label_mode=exact&internal_serial=SLUS-12345&internal_serial_mode=exact&q=Game%20Name&sort=status&order=desc&page=2&advanced=1"
+            "/discs?system=PS2&region=us&language=en&media=dvd9&category=Bonus%20Discs&status=Verified&letter=%23&dumper=A%2FB&title=Game%20Title%21&title_mode=exact&title_foreign=Foreign%20Title&title_foreign_mode=exact&title_stylized=Stylized%20Title&title_stylized_mode=exact&disc_number=2&disc_title=Bonus%20Disc&disc_title_mode=exact&disc_title_foreign=Foreign%20Disc%20Title&disc_title_foreign_mode=exact&serial=SLUS%2012345&serial_mode=exact&edition=Limited%20Edition&edition_mode=exact&barcode=0%2012345%2067890&barcode_mode=exact&universal_hash=AABBCCDDEEFF00112233445566778899AABBCCDD&tracks_min=2&tracks_max=8&errors_min=3&errors_max=12&edc=no&protection=SecuROM%207%2B&comments=Disc%20%26%20manual&contents=Game%20data%20%26%20extras&mastering_code=MASTER%20%20L0&mastering_sid=IFPI%20L123&toolstamp=A%201&mould_sid=IFPI%201234&additional_mould=A2&offset_min=123&offset_max=123&volume_label=GAME_DISC&volume_label_mode=exact&internal_serial=SLUS-12345&internal_serial_mode=exact&q=Game%20Name&sort=status&order=desc&page=2&advanced=1"
         );
 
         assert_eq!(
@@ -4225,6 +4302,7 @@ mod tests {
 
         assert!(clause.contains("search_fold(d.title) LIKE"));
         assert!(clause.contains("search_fold(d.title_foreign) LIKE"));
+        assert!(clause.contains("search_fold(d.title_stylized) LIKE"));
         assert!(clause.contains("replace(search_fold($3)"));
         assert!(clause.contains("compact_disc_array_search(d.serial) LIKE"));
         assert!(!clause.contains("disc_title"));
@@ -4426,6 +4504,7 @@ mod tests {
             [
                 (ScalarTextField::Title, true, TextMatchMode::Contains),
                 (ScalarTextField::ForeignTitle, true, TextMatchMode::Exact),
+                (ScalarTextField::StylizedTitle, false, TextMatchMode::Contains),
                 (ScalarTextField::DiscNumber, false, TextMatchMode::Contains),
                 (ScalarTextField::DiscTitle, false, TextMatchMode::Contains),
                 (ScalarTextField::ForeignDiscTitle, false, TextMatchMode::Contains),

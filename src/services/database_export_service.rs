@@ -118,6 +118,7 @@ CREATE TABLE discs (
     category_id INTEGER NOT NULL REFERENCES categories(id),
     title TEXT NOT NULL,
     title_foreign TEXT,
+    title_stylized TEXT,
     disc_number TEXT,
     disc_title TEXT,
     disc_title_foreign TEXT,
@@ -337,6 +338,7 @@ struct DiscRow {
     category_id: i32,
     title: String,
     title_foreign: Option<String>,
+    title_stylized: Option<String>,
     disc_number: Option<String>,
     disc_title: Option<String>,
     disc_title_foreign: Option<String>,
@@ -936,7 +938,7 @@ async fn export_discs(
 ) -> AppResult<u64> {
     let mut count = 0;
     let mut rows = sqlx::query_as::<_, DiscRow>(
-        "SELECT id, system_code, media_type_code, category_id, title, title_foreign,
+        "SELECT id, system_code, media_type_code, category_id, title, title_foreign, title_stylized,
                 disc_number, disc_title, disc_title_foreign, filename_suffix,
                 to_json(serial)::text AS serial,
                 to_json(edition)::text AS edition,
@@ -954,7 +956,7 @@ async fn export_discs(
     .fetch(&mut **postgres);
     while let Some(row) = rows.try_next().await? {
         sqlx::query(
-            "INSERT INTO discs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO discs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(row.id)
         .bind(row.system_code)
@@ -962,6 +964,7 @@ async fn export_discs(
         .bind(row.category_id)
         .bind(row.title)
         .bind(row.title_foreign)
+        .bind(row.title_stylized)
         .bind(row.disc_number)
         .bind(row.disc_title)
         .bind(row.disc_title_foreign)

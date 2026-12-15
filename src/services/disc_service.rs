@@ -1307,6 +1307,7 @@ pub async fn update_disc(
     let system_code = data["system_code"].as_str();
     let media_type = data["media_type"].as_str();
     let title_foreign = data["title_foreign"].as_str().filter(|s| !s.is_empty());
+    let title_stylized = data["title_stylized"].as_str().filter(|s| !s.is_empty());
     let disc_title = data["disc_title"].as_str().filter(|s| !s.is_empty());
     let disc_title_foreign = data["disc_title_foreign"].as_str().filter(|s| !s.is_empty());
     let disc_number = data["disc_number"].as_str().filter(|s| !s.is_empty());
@@ -1447,7 +1448,8 @@ pub async fn update_disc(
          status = $28::disc_status_enum,
          disc_title_foreign = $30,
          internal_serial = $31, volume_label = $32,
-         edition_foreign = $33
+         edition_foreign = $33,
+         title_stylized = $34
          WHERE id = $29",
     )
     .bind(title) // $1
@@ -1483,6 +1485,7 @@ pub async fn update_disc(
     .bind(internal_serial) // $31
     .bind(volume_label) // $32
     .bind(&edition_foreign) // $33
+    .bind(title_stylized) // $34
     .execute(&mut *conn)
     .await?;
 
@@ -2175,6 +2178,7 @@ mod tests {
                 media_type,
                 title: "Game".to_string(),
                 title_foreign: None,
+                title_stylized: None,
                 disc_title: None,
                 disc_title_foreign: None,
                 disc_number: None,
@@ -3078,6 +3082,7 @@ pub fn build_snapshot_from_disc(detail: &DiscDetail) -> serde_json::Value {
         "title": detail.disc.title,
         "category": detail.disc.category.to_string(),
         "title_foreign": detail.disc.title_foreign,
+        "title_stylized": detail.disc.title_stylized,
         "disc_number": detail.disc.disc_number,
         "disc_title": detail.disc.disc_title,
         "disc_title_foreign": detail.disc.disc_title_foreign,

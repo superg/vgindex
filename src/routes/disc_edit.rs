@@ -140,6 +140,7 @@ pub(crate) struct DiscEditTemplate {
     pub title: String,
     pub show_title_foreign: bool,
     pub title_foreign: String,
+    pub title_stylized: String,
     pub show_disc_number: bool,
     pub disc_number: String,
     pub show_disc_title: bool,
@@ -543,6 +544,12 @@ fn is_valid_http_url(value: &str) -> bool {
     reqwest::Url::parse(value)
         .map(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
         .unwrap_or(false)
+}
+
+fn validate_max_chars(errors: &mut Vec<String>, label: &str, value: Option<&str>, max: usize) {
+    if value.is_some_and(|value| value.trim().chars().count() > max) {
+        errors.push(format!("{label}: must be {max} characters or fewer"));
+    }
 }
 
 fn validate_add_submission_logs(form: &DiscEditForm, logs_optional: bool) -> Vec<String> {
@@ -1215,6 +1222,7 @@ async fn edit_page(
             title: detail.disc.title.clone(),
             show_title_foreign: detail.system.has_title_foreign,
             title_foreign: detail.disc.title_foreign.clone().unwrap_or_default(),
+            title_stylized: detail.disc.title_stylized.clone().unwrap_or_default(),
             show_disc_number: detail.system.has_disc_number,
             disc_number: detail.disc.disc_number.clone().unwrap_or_default(),
             show_disc_title: detail.system.has_disc_title,
@@ -1460,6 +1468,7 @@ pub struct DiscEditForm {
     #[serde(default)]
     pub title: String,
     pub title_foreign: Option<String>,
+    pub title_stylized: Option<String>,
     pub disc_number: Option<String>,
     pub disc_title: Option<String>,
     pub disc_title_foreign: Option<String>,
@@ -1670,6 +1679,16 @@ fn validate_form_with_options(
         errors.push("Title: cannot be empty".into());
     }
 
+    // Validate length of fields with strict length limits in db
+    validate_max_chars(&mut errors, "Title", Some(&form.title), 512);
+    validate_max_chars(&mut errors, "Foreign Title", form.title_foreign.as_deref(), 512);
+    validate_max_chars(&mut errors, "Stylized Title", form.title_stylized.as_deref(), 512);
+    validate_max_chars(&mut errors, "Disc Number", form.disc_number.as_deref(), 64);
+    validate_max_chars(&mut errors, "Disc Title", form.disc_title.as_deref(), 512);
+    validate_max_chars(&mut errors, "Foreign Disc Title", form.disc_title_foreign.as_deref(), 512);
+    validate_max_chars(&mut errors, "Filename Suffix", form.filename_suffix.as_deref(), 255);
+    validate_max_chars(&mut errors, "Version", form.version.as_deref(), 64);
+
     if options.require_regions && form.regions.is_empty() {
         errors.push("Regions: at least one region must be selected".into());
     }
@@ -1784,13 +1803,6 @@ fn validate_form_with_options(
                     .lines()
                     .find_map(|line| validation::dat_extract_attr(line.trim(), "size"))
                     .and_then(|size| size.parse::<i64>().ok());
-                let iso_hash = |attr: &str| {
-                    files_xml
-                        .lines()
-                        .find_map(|line| validation::dat_extract_attr(line.trim(), attr))
-                        .map(|value| value.to_ascii_lowercase())
-                };
-                let iso_hashes = (iso_hash("crc"), iso_hash("md5"), iso_hash("sha1"));
                 match iso_size {
                     Some(size) if extras.iter().any(|extra| extra.size != size) => Err(format!(
                         "Decrypted ISO size must match the Encrypted ISO size ({size})"
@@ -2212,6 +2224,7 @@ async fn render_form_with_context(
         title: form.title.clone(),
         show_title_foreign: has_sys(|s| s.has_title_foreign),
         title_foreign: form.title_foreign.clone().unwrap_or_default(),
+        title_stylized: form.title_stylized.clone().unwrap_or_default(),
         show_disc_number: has_sys(|s| s.has_disc_number),
         disc_number: form.disc_number.clone().unwrap_or_default(),
         show_disc_title: has_sys(|s| s.has_disc_title),
@@ -3189,6 +3202,7 @@ async fn add_page(
             title: String::new(),
             show_title_foreign: has_sys(|s| s.has_title_foreign),
             title_foreign: String::new(),
+            title_stylized: String::new(),
             show_disc_number: has_sys(|s| s.has_disc_number),
             disc_number: String::new(),
             show_disc_title: has_sys(|s| s.has_disc_title),
@@ -3813,6 +3827,7 @@ pub(crate) fn build_flat_changes(
         "category": form.category.trim(),
         "tags": new_tags,
         "title_foreign": norm_opt_str(form.title_foreign.as_deref()),
+        "title_stylized": norm_opt_str(form.title_stylized.as_deref()),
         "disc_number": norm_opt_str(form.disc_number.as_deref()),
         "disc_title": norm_opt_str(form.disc_title.as_deref()),
         "disc_title_foreign": norm_opt_str(form.disc_title_foreign.as_deref()),
@@ -4492,6 +4507,7 @@ fn build_history_changes(
         "category",
         "title",
         "title_foreign",
+        "title_stylized",
         "disc_number",
         "disc_title",
         "disc_title_foreign",
@@ -4987,6 +5003,7 @@ mod operation_delta_tests {
                 media_type: media_type(),
                 title: "Old Game".to_string(),
                 title_foreign: Some("Old Foreign".to_string()),
+                title_stylized: None,
                 disc_title: Some("Old Disc Title".to_string()),
                 disc_title_foreign: Some("Old Foreign Disc Title".to_string()),
                 disc_number: Some("1".to_string()),
@@ -5045,6 +5062,7 @@ mod operation_delta_tests {
             media_type: detail.disc.media_type.code().to_string(),
             title: detail.disc.title.clone(),
             title_foreign: detail.disc.title_foreign.clone(),
+            title_stylized: None,
             disc_number: detail.disc.disc_number.clone(),
             disc_title: detail.disc.disc_title.clone(),
             disc_title_foreign: detail.disc.disc_title_foreign.clone(),
@@ -5113,6 +5131,7 @@ mod operation_delta_tests {
             media_type: "DVD".to_string(),
             title: "New Game".to_string(),
             title_foreign: Some("New Foreign".to_string()),
+            title_stylized: None,
             disc_number: Some("2".to_string()),
             disc_title: Some("Install Disc".to_string()),
             disc_title_foreign: Some("Install Disc Foreign".to_string()),
@@ -7413,7 +7432,7 @@ mod operation_delta_tests {
         ));
         assert!(template.contains(
             r#"<label>Logs Archive URL
-        <input type="text" name="extra_upload_url" value="{{ extra_upload_url }}">"#
+        <input type="text" name="extra_upload_url" value="{{ extra_upload_url }}" maxlength="512">"#
         ));
         assert!(template.contains(
             r#"<textarea name="dump_log" rows="9" class="auto-expand full-width-textarea fixed-80""#

@@ -1026,6 +1026,7 @@ fn is_nullable_scalar_field(key: &str) -> bool {
     matches!(
         key,
         "title_foreign"
+            | "title_stylized"
             | "disc_number"
             | "disc_title"
             | "disc_title_foreign"

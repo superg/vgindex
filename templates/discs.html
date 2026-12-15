@@ -136,6 +136,23 @@
                 </div>
             </div>
             <div class="advanced-search-row">
+                <span id="title-stylized-filter-label">Stylized Title</span>
+                <div class="text-match-controls">
+                    <input type="text" id="title-stylized-filter" name="title_stylized" value="{{ filter_title_stylized }}" aria-labelledby="title-stylized-filter-label" {% if title_stylized_mode == "null" || title_stylized_mode == "any" %}disabled{% endif %}>
+                    <select name="title_stylized_mode" class="text-match-mode" data-target-input="title-stylized-filter" aria-label="Stylized Title match mode">
+                        <option value="" {% if title_stylized_mode.is_empty() %}selected{% endif %}>Contains</option>
+                        <option value="strict" {% if title_stylized_mode == "strict" %}selected{% endif %}>Strict</option>
+                        <option value="exact" {% if title_stylized_mode == "exact" %}selected{% endif %}>Exact</option>
+                        <option value="null" {% if title_stylized_mode == "null" %}selected{% endif %}>Empty</option>
+                        <option value="any" {% if title_stylized_mode == "any" %}selected{% endif %}>Not Empty</option>
+                    </select>
+                </div>
+            </div>
+            <label class="advanced-search-row">
+                <span>Disc Number</span>
+                <input type="text" id="disc-number-filter" name="disc_number" value="{{ filter_disc_number }}">
+            </label>
+            <div class="advanced-search-row">
                 <span id="disc-title-filter-label">Disc Title</span>
                 <div class="text-match-controls">
                     <input type="text" id="disc-title-filter" name="disc_title" value="{{ filter_disc_title }}" aria-labelledby="disc-title-filter-label" {% if disc_title_mode == "null" || disc_title_mode == "any" %}disabled{% endif %}>
@@ -161,10 +178,6 @@
                     </select>
                 </div>
             </div>
-            <label class="advanced-search-row">
-                <span>Disc Number</span>
-                <input type="text" id="disc-number-filter" name="disc_number" value="{{ filter_disc_number }}">
-            </label>
             <div class="advanced-search-row">
                 <span id="filename-suffix-filter-label">Filename Suffix</span>
                 <div class="text-match-controls">
@@ -256,6 +269,10 @@
                     </select>
                 </div>
             </div>
+            <label class="advanced-search-row">
+                <span>Universal Hash</span>
+                <input type="text" name="universal_hash" value="{{ filter_universal_hash }}">
+            </label>
             <div class="advanced-search-row">
                 <span>{% if filter_system_main_exe %}EXE Date{% else %}File Date{% endif %}</span>
                 <div class="count-range-controls">
@@ -358,10 +375,6 @@
                 <span>Additional Mould</span>
                 <input type="text" name="additional_mould" value="{{ filter_additional_mould }}">
             </label>
-            <label class="advanced-search-row">
-                <span>Universal Hash</span>
-                <input type="text" name="universal_hash" value="{{ filter_universal_hash }}">
-            </label>
             <div class="advanced-search-actions">
                 <button type="submit">Apply</button>
             </div>
@@ -433,6 +446,8 @@
                     {% if !title_mode.is_empty() %}<input type="hidden" name="title_mode" value="{{ title_mode }}">{% endif %}
                     {% if !filter_title_foreign.is_empty() %}<input type="hidden" name="title_foreign" value="{{ filter_title_foreign }}">{% endif %}
                     {% if !title_foreign_mode.is_empty() %}<input type="hidden" name="title_foreign_mode" value="{{ title_foreign_mode }}">{% endif %}
+                    {% if !filter_title_stylized.is_empty() %}<input type="hidden" name="title_stylized" value="{{ filter_title_stylized }}">{% endif %}
+                    {% if !title_stylized_mode.is_empty() %}<input type="hidden" name="title_stylized_mode" value="{{ title_stylized_mode }}">{% endif %}
                     {% if !filter_disc_number.is_empty() %}<input type="hidden" name="disc_number" value="{{ filter_disc_number }}">{% endif %}
                     {% if !filter_disc_title.is_empty() %}<input type="hidden" name="disc_title" value="{{ filter_disc_title }}">{% endif %}
                     {% if !disc_title_mode.is_empty() %}<input type="hidden" name="disc_title_mode" value="{{ disc_title_mode }}">{% endif %}
@@ -524,6 +539,9 @@
                     {% if !disc.title_foreign.is_empty() %}
                     <div class="foreign-title">{{ disc.title_foreign }}</div>
                     {% endif %}
+                    {% if !disc.title_stylized.is_empty() %}
+                    <div class="foreign-title">{{ disc.title_stylized }}</div>
+                    {% endif %}
                 </td>
                 <td class="system-col">{{ disc.system_display }}</td>
                 <td class="truncate version-col" title="{{ disc.version }}"><small>{{ disc.version }}</small></td>
@@ -567,6 +585,8 @@
                     {% if !title_mode.is_empty() %}<input type="hidden" name="title_mode" value="{{ title_mode }}">{% endif %}
                     {% if !filter_title_foreign.is_empty() %}<input type="hidden" name="title_foreign" value="{{ filter_title_foreign }}">{% endif %}
                     {% if !title_foreign_mode.is_empty() %}<input type="hidden" name="title_foreign_mode" value="{{ title_foreign_mode }}">{% endif %}
+                    {% if !filter_title_stylized.is_empty() %}<input type="hidden" name="title_stylized" value="{{ filter_title_stylized }}">{% endif %}
+                    {% if !title_stylized_mode.is_empty() %}<input type="hidden" name="title_stylized_mode" value="{{ title_stylized_mode }}">{% endif %}
                     {% if !filter_disc_number.is_empty() %}<input type="hidden" name="disc_number" value="{{ filter_disc_number }}">{% endif %}
                     {% if !filter_disc_title.is_empty() %}<input type="hidden" name="disc_title" value="{{ filter_disc_title }}">{% endif %}
                     {% if !disc_title_mode.is_empty() %}<input type="hidden" name="disc_title_mode" value="{{ disc_title_mode }}">{% endif %}

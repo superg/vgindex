@@ -631,6 +631,7 @@ fn draft_add_form(sub: &DiscSubmission) -> AppResult<DiscEditForm> {
         media_type: string("media_type").unwrap_or_default(),
         title: string("title").unwrap_or_default(),
         title_foreign: string("title_foreign"),
+        title_stylized: string("title_stylized"),
         disc_number: string("disc_number"),
         disc_title: string("disc_title"),
         disc_title_foreign: string("disc_title_foreign"),
@@ -1039,6 +1040,7 @@ fn build_review_template(
         title: json_str("title"),
         show_title_foreign: has_sys(|s| s.has_title_foreign),
         title_foreign: json_opt_str("title_foreign"),
+        title_stylized: json_opt_str("title_stylized"),
         show_disc_number: has_sys(|s| s.has_disc_number),
         disc_number: json_opt_str("disc_number"),
         show_disc_title: has_sys(|s| s.has_disc_title),
@@ -1545,6 +1547,7 @@ fn build_review_diff_context(
     for field in [
         "title",
         "title_foreign",
+        "title_stylized",
         "disc_number",
         "disc_title",
         "disc_title_foreign",
@@ -1795,6 +1798,7 @@ fn apply_review_diff_context(
         for field in [
             "title",
             "title_foreign",
+            "title_stylized",
             "disc_number",
             "disc_title",
             "disc_title_foreign",
@@ -1807,6 +1811,7 @@ fn apply_review_diff_context(
             match field {
                 "title" => template.title = old_value,
                 "title_foreign" => template.title_foreign = old_value,
+                "title_stylized" => template.title_stylized = old_value,
                 "disc_number" => template.disc_number = old_value,
                 "disc_title" => template.disc_title = old_value,
                 "disc_title_foreign" => template.disc_title_foreign = old_value,
@@ -2048,6 +2053,7 @@ fn compute_field_highlights(
         "category",
         "title",
         "title_foreign",
+        "title_stylized",
         "disc_number",
         "disc_title",
         "disc_title_foreign",
