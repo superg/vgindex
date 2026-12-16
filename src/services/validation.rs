@@ -1,4 +1,4 @@
-use crate::db::models::extract_track_from_filename;
+use crate::db::models::{extract_track_from_filename, simplify_cue};
 
 pub fn validate_non_negative_int(s: &str) -> Result<i64, String> {
     let s = s.trim();
@@ -444,7 +444,7 @@ pub fn validate_cue_variant(main_cue: &str, variant: &str) -> Result<(), String>
 
     if non_variant_lines(&main_lines) != non_variant_lines(&variant_lines) {
         Err("only TITLE, PERFORMER, SONGWRITER, CATALOG, ISRC, and FLAGS lines may differ".into())
-    } else if main_lines == variant_lines {
+    } else if simplify_cue(main_cue, "bin") == simplify_cue(variant, "bin") {
         Err("CUE variant must differ from the main CUE sheet".into())
     } else {
         Ok(())
