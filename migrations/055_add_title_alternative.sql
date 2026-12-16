@@ -13,7 +13,7 @@ SET title_alternative = left(
     )
 WHERE title_alternative IS NULL
   AND substring(comments FROM '(?:^|\n)\[T:ALT\][ \t]*([^\r\n]*)') ~ '^[^\s]'
-  AND substring(comments FROM '(?:^|\n)\[T:ALT\][ \t]*([^\r\n]*)') !~ '[()]';
+  AND substring(comments FROM '(?:^|\n)\[T:ALT\][ \t]*([^\r\n]*)') !~ '[(),]';
 
 CREATE INDEX IF NOT EXISTS idx_discs_title_alternative_fold_trgm
 ON discs USING GIN (public.search_fold(title_alternative) gin_trgm_ops);
