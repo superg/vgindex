@@ -1,4 +1,4 @@
-use crate::db::models::extract_track_from_filename;
+use crate::db::models::{extract_track_from_filename, simplify_cue};
 
 pub fn validate_non_negative_int(s: &str) -> Result<i64, String> {
     let s = s.trim();
@@ -322,10 +322,13 @@ pub fn validate_cuesheet(text: &str) -> Result<(), String> {
             if gap_opened || index01_seen {
                 return Err(format!("row {}: ISRC must appear before INDEX", row));
             }
-            let value = &line[5..];
-            if value.len() != 12 || !value.chars().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase()) {
+            let value = line[5..].as_bytes();
+            if value.len() != 12
+                || !value[..5].iter().all(u8::is_ascii_alphanumeric)
+                || !value[5..].iter().all(u8::is_ascii_digit)
+            {
                 return Err(format!(
-                    "row {}: ISRC must be exactly 12 uppercase alphanumeric characters",
+                    "row {}: ISRC must be 5 alphanumeric characters followed by 7 digits",
                     row
                 ));
             }
@@ -441,7 +444,7 @@ pub fn validate_cue_variant(main_cue: &str, variant: &str) -> Result<(), String>
 
     if non_variant_lines(&main_lines) != non_variant_lines(&variant_lines) {
         Err("only TITLE, PERFORMER, SONGWRITER, CATALOG, ISRC, and FLAGS lines may differ".into())
-    } else if main_lines == variant_lines {
+    } else if simplify_cue(main_cue, "bin") == simplify_cue(variant, "bin") {
         Err("CUE variant must differ from the main CUE sheet".into())
     } else {
         Ok(())
@@ -1083,7 +1086,7 @@ FILE "Track 01.bin" BINARY
   TRACK 01 AUDIO
     ISRC zwufd3135734
     INDEX 01 00:00:00"#;
-        assert!(validate_cuesheet(isrc_lowercase).is_err());
+        assert!(validate_cuesheet(isrc_lowercase).is_ok());
     }
 
     #[test]

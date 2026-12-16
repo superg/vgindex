@@ -1018,6 +1018,13 @@ pub fn simplify_cue(raw_cue: &str, extension: &str) -> String {
             let simple_name = build_simple_track_name(track_num, total_tracks, extension);
             let file_type = trimmed.rsplit_once(' ').map(|(_, t)| t).unwrap_or("BINARY");
             result.push(format!("FILE \"{simple_name}\" {file_type}"));
+        } else if trimmed.starts_with("ISRC ") {
+            let mut line = lines[i].to_string();
+            let start = line.len() - trimmed.len() + 5;
+            if let Some(prefix) = line.get_mut(start..start + 5) {
+                prefix.make_ascii_uppercase();
+            }
+            result.push(line);
         } else {
             result.push(lines[i].to_string());
         }
