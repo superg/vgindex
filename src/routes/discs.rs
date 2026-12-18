@@ -388,6 +388,7 @@ pub struct DiscsQuery {
     pub barcode: Option<String>,
     pub barcode_mode: Option<String>,
     pub universal_hash: Option<String>,
+    pub universal_hash_mode: Option<String>,
     pub tracks_min: Option<String>,
     pub tracks_max: Option<String>,
     pub errors_min: Option<String>,
@@ -687,9 +688,22 @@ fn universal_hash_search_clause(bind_idx: u32) -> String {
 fn add_universal_hash_clause(
     where_clauses: &mut Vec<String>,
     bind_idx: &mut u32,
+    mode: TextMatchMode,
     active: bool,
     hash_bytes: Option<&[u8]>,
 ) {
+    match mode {
+        TextMatchMode::IsNull => {
+            where_clauses.push("d.universal_hash IS NULL".to_owned());
+            return;
+        }
+        TextMatchMode::Any => {
+            where_clauses
+                .push("(s.has_universal_hash AND d.universal_hash IS NOT NULL)".to_owned());
+            return;
+        }
+        _ => {}
+    }
     if !active {
         return;
     }
@@ -1224,6 +1238,7 @@ struct DiscsTemplate {
     filter_barcode: String,
     barcode_mode: String,
     filter_universal_hash: String,
+    universal_hash_mode: String,
     filter_tracks_min: String,
     filter_tracks_max: String,
     tracks_exact: bool,
@@ -1310,6 +1325,7 @@ impl DiscsTemplate {
             barcode: &self.filter_barcode,
             barcode_mode: &self.barcode_mode,
             universal_hash: &self.filter_universal_hash,
+            universal_hash_mode: &self.universal_hash_mode,
             tracks_min: &self.filter_tracks_min,
             tracks_max: &self.filter_tracks_max,
             errors_min: &self.filter_errors_min,
@@ -1411,6 +1427,7 @@ struct DiscsUrlOptions<'a> {
     barcode: &'a str,
     barcode_mode: &'a str,
     universal_hash: &'a str,
+    universal_hash_mode: &'a str,
     tracks_min: &'a str,
     tracks_max: &'a str,
     errors_min: &'a str,
@@ -1522,6 +1539,7 @@ fn build_discs_url(options: DiscsUrlOptions<'_>) -> String {
             ("barcode", options.barcode),
             ("barcode_mode", options.barcode_mode),
             ("universal_hash", options.universal_hash),
+            ("universal_hash_mode", options.universal_hash_mode),
             ("exe_date_min", options.exe_date_min),
             ("exe_date_max", options.exe_date_max),
             ("pvd_date_min", options.pvd_date_min),
@@ -2177,7 +2195,9 @@ async fn discs_page_response(
     let barcode_bind = active_barcode
         .as_deref()
         .map(|value| array_text_bind_value(value, barcode_mode));
-    let active_universal_hash = active_advanced_filter(query.universal_hash.as_ref());
+    let universal_hash_mode = TextMatchMode::from_query(query.universal_hash_mode.as_deref());
+    let active_universal_hash = active_advanced_filter(query.universal_hash.as_ref())
+        .filter(|_| universal_hash_mode.searches_text());
     let filter_universal_hash = active_universal_hash.clone().unwrap_or_default();
     let universal_hash_bind =
         queue_service::universal_hash_bytes_for_matching(active_universal_hash.as_deref());
@@ -2583,6 +2603,7 @@ async fn discs_page_response(
     add_universal_hash_clause(
         &mut where_clauses,
         &mut bind_idx,
+        universal_hash_mode,
         active_universal_hash.is_some(),
         universal_hash_bind.as_deref(),
     );
@@ -2892,6 +2913,7 @@ async fn discs_page_response(
             barcode: &count_key_barcode,
             barcode_mode: barcode_mode.as_query_value(),
             universal_hash: &count_key_universal_hash,
+            universal_hash_mode: universal_hash_mode.as_query_value(),
             exe_date_min: &filter_exe_date_min,
             exe_date_max: &filter_exe_date_max,
             pvd_date_min: &filter_pvd_date_min,
@@ -2962,6 +2984,7 @@ async fn discs_page_response(
         || edition_mode == TextMatchMode::Any
         || active_barcode.is_some()
         || barcode_mode == TextMatchMode::Any
+        || universal_hash_mode == TextMatchMode::Any
         || filter_errors_min_value.is_some()
         || filter_errors_max_value.is_some()
         || !filter_edc.is_empty()
@@ -3213,6 +3236,7 @@ async fn discs_page_response(
             barcode: &filter_barcode,
             barcode_mode: barcode_mode.as_query_value(),
             universal_hash: &filter_universal_hash,
+            universal_hash_mode: universal_hash_mode.as_query_value(),
             exe_date_min: &filter_exe_date_min,
             exe_date_max: &filter_exe_date_max,
             pvd_date_min: &filter_pvd_date_min,
@@ -3399,6 +3423,7 @@ async fn discs_page_response(
             filter_barcode,
             barcode_mode: barcode_mode.as_query_value().to_string(),
             filter_universal_hash,
+            universal_hash_mode: universal_hash_mode.as_query_value().to_string(),
             filter_tracks_min,
             filter_tracks_max,
             tracks_exact,
@@ -3828,7 +3853,9 @@ mod tests {
         let barcode = template
             .find("id=\"barcode-filter-label\">Barcode</span>")
             .unwrap();
-        let universal_hash = template.find("<span>Universal Hash</span>").unwrap();
+        let universal_hash = template
+            .find("id=\"universal-hash-filter-label\">Universal Hash</span>")
+            .unwrap();
         let tracks = template.find("<span>Tracks</span>").unwrap();
         let errors = template.find("<span>Errors</span>").unwrap();
         let edc = template.find("id=\"edc-filter-label\">EDC</span>").unwrap();
@@ -3888,6 +3915,7 @@ mod tests {
         assert_eq!(template.matches("name=\"barcode\"").count(), 3);
         assert_eq!(template.matches("name=\"barcode_mode\"").count(), 3);
         assert_eq!(template.matches("name=\"universal_hash\"").count(), 3);
+        assert_eq!(template.matches("name=\"universal_hash_mode\"").count(), 3);
         assert_eq!(template.matches("name=\"tracks_min\"").count(), 3);
         assert_eq!(template.matches("name=\"tracks_max\"").count(), 4);
         assert_eq!(template.matches("name=\"errors_min\"").count(), 3);
@@ -4160,6 +4188,7 @@ mod tests {
                 barcode: "0 12345 67890",
                 barcode_mode: "exact",
                 universal_hash: "AABBCCDDEEFF00112233445566778899AABBCCDD",
+                universal_hash_mode: "",
                 tracks_min: "2",
                 tracks_max: "8",
                 errors_min: "3",
@@ -4377,17 +4406,34 @@ mod tests {
 
         let mut clauses = Vec::new();
         let mut bind_idx = 8;
-        add_universal_hash_clause(&mut clauses, &mut bind_idx, true, Some(&[0; 20]));
+        let exact = TextMatchMode::Exact;
+        add_universal_hash_clause(&mut clauses, &mut bind_idx, exact, true, Some(&[0; 20]));
         assert_eq!(bind_idx, 9);
         assert_eq!(clauses, ["d.universal_hash = $9".to_owned()]);
 
         let mut invalid_clauses = Vec::new();
-        add_universal_hash_clause(&mut invalid_clauses, &mut bind_idx, true, None);
+        add_universal_hash_clause(&mut invalid_clauses, &mut bind_idx, exact, true, None);
         assert_eq!(bind_idx, 9);
         assert_eq!(invalid_clauses, ["FALSE".to_owned()]);
 
-        add_universal_hash_clause(&mut invalid_clauses, &mut bind_idx, false, None);
+        add_universal_hash_clause(&mut invalid_clauses, &mut bind_idx, exact, false, None);
         assert_eq!(invalid_clauses, ["FALSE".to_owned()]);
+    }
+
+    #[test]
+    fn universal_hash_modes_support_empty_and_not_empty() {
+        let mut clauses = Vec::new();
+        let mut bind_idx = 3;
+        add_universal_hash_clause(&mut clauses, &mut bind_idx, TextMatchMode::IsNull, false, None);
+        add_universal_hash_clause(&mut clauses, &mut bind_idx, TextMatchMode::Any, false, None);
+        assert_eq!(bind_idx, 3);
+        assert_eq!(
+            clauses,
+            [
+                "d.universal_hash IS NULL".to_owned(),
+                "(s.has_universal_hash AND d.universal_hash IS NOT NULL)".to_owned()
+            ]
+        );
     }
 
     #[test]

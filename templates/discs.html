@@ -269,10 +269,17 @@
                     </select>
                 </div>
             </div>
-            <label class="advanced-search-row">
-                <span>Universal Hash</span>
-                <input type="text" name="universal_hash" value="{{ filter_universal_hash }}">
-            </label>
+            <div class="advanced-search-row">
+                <span id="universal-hash-filter-label">Universal Hash</span>
+                <div class="text-match-controls">
+                    <input type="text" id="universal-hash-filter" name="universal_hash" value="{{ filter_universal_hash }}" aria-labelledby="universal-hash-filter-label" {% if universal_hash_mode == "null" || universal_hash_mode == "any" %}disabled{% endif %}>
+                    <select name="universal_hash_mode" class="text-match-mode" data-target-input="universal-hash-filter" aria-label="Universal Hash match mode">
+                        <option value="" {% if universal_hash_mode.is_empty() %}selected{% endif %}>Exact</option>
+                        <option value="null" {% if universal_hash_mode == "null" %}selected{% endif %}>Empty</option>
+                        <option value="any" {% if universal_hash_mode == "any" %}selected{% endif %}>Not Empty</option>
+                    </select>
+                </div>
+            </div>
             <div class="advanced-search-row">
                 <span>{% if filter_system_main_exe %}EXE Date{% else %}File Date{% endif %}</span>
                 <div class="count-range-controls">
@@ -464,6 +471,7 @@
                     {% if !filter_barcode.is_empty() %}<input type="hidden" name="barcode" value="{{ filter_barcode }}">{% endif %}
                     {% if !barcode_mode.is_empty() %}<input type="hidden" name="barcode_mode" value="{{ barcode_mode }}">{% endif %}
                     {% if !filter_universal_hash.is_empty() %}<input type="hidden" name="universal_hash" value="{{ filter_universal_hash }}">{% endif %}
+                    {% if !universal_hash_mode.is_empty() %}<input type="hidden" name="universal_hash_mode" value="{{ universal_hash_mode }}">{% endif %}
                     {% if !filter_exe_date_min.is_empty() %}<input type="hidden" name="exe_date_min" value="{{ filter_exe_date_min }}">{% endif %}
                     {% if !filter_exe_date_max.is_empty() %}<input type="hidden" name="exe_date_max" value="{{ filter_exe_date_max }}">{% endif %}
                     {% if !filter_pvd_date_min.is_empty() %}<input type="hidden" name="pvd_date_min" value="{{ filter_pvd_date_min }}">{% endif %}
@@ -601,6 +609,7 @@
                     {% if !filter_barcode.is_empty() %}<input type="hidden" name="barcode" value="{{ filter_barcode }}">{% endif %}
                     {% if !barcode_mode.is_empty() %}<input type="hidden" name="barcode_mode" value="{{ barcode_mode }}">{% endif %}
                     {% if !filter_universal_hash.is_empty() %}<input type="hidden" name="universal_hash" value="{{ filter_universal_hash }}">{% endif %}
+                    {% if !universal_hash_mode.is_empty() %}<input type="hidden" name="universal_hash_mode" value="{{ universal_hash_mode }}">{% endif %}
                     {% if !filter_exe_date_min.is_empty() %}<input type="hidden" name="exe_date_min" value="{{ filter_exe_date_min }}">{% endif %}
                     {% if !filter_exe_date_max.is_empty() %}<input type="hidden" name="exe_date_max" value="{{ filter_exe_date_max }}">{% endif %}
                     {% if !filter_pvd_date_min.is_empty() %}<input type="hidden" name="pvd_date_min" value="{{ filter_pvd_date_min }}">{% endif %}
