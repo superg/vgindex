@@ -28,6 +28,7 @@ pub struct AppState {
     pub news_cache: services::news_service::NewsCache,
     pub homepage_cache: routes::main_page::HomepageCache,
     pub discs_cache: routes::discs::DiscsCache,
+    pub statistics_cache: routes::statistics::StatisticsCache,
     pub archive_versions_cache: services::archive_service::ArchiveVersionsCache,
     pub transliteration: Arc<transliteration::TransliterationRegistry>,
     pub draft_count_cache: auth::middleware::DraftCountCache,
@@ -83,6 +84,9 @@ async fn main() {
             routes::main_page::HOMEPAGE_CACHE_TTL_SECONDS,
         )),
         discs_cache: routes::discs::DiscsCache::production(),
+        statistics_cache: routes::statistics::StatisticsCache::new(Duration::from_secs(
+            routes::statistics::STATISTICS_CACHE_TTL_SECONDS,
+        )),
         archive_versions_cache: archive_versions_cache.clone(),
         transliteration,
         draft_count_cache: auth::middleware::DraftCountCache::new(Duration::from_secs(60 * 60 * 24)),
