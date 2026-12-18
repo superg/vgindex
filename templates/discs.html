@@ -422,7 +422,7 @@
     </form>
 </details>
 
-<p class="disc-count-line"><small>{% if total_count == 1 %}1 disc found.{% else %}{{ total_count }} discs found.{% endif %}</small></p>
+<p class="disc-count-line"><small>{% if current_user.is_some() %}<a href="{{ self.statistics_url() }}">{% endif %}{% if total_count == 1 %}1 disc found.{% else %}{{ total_count }} discs found.{% endif %}{% if current_user.is_some() %}</a>{% endif %}</small></p>
 
 <div id="disc-results">
     <div class="disc-results-toolbar">

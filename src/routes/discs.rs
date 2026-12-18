@@ -1288,6 +1288,16 @@ struct DiscsTemplate {
 impl SiteConfig for DiscsTemplate {}
 
 impl DiscsTemplate {
+    fn statistics_url(&self) -> String {
+        compact_query_url(
+            "/statistics",
+            &[
+                ("system", &self.filter_system),
+                ("region", &self.filter_region),
+            ],
+        )
+    }
+
     fn url(&self, page: i64, letter: &str, sort: &str, order: &str, dumped_filter: &str) -> String {
         build_discs_url(DiscsUrlOptions {
             system: &self.filter_system,
@@ -5056,6 +5066,7 @@ mod tests {
             ),
             news_cache: crate::services::news_service::NewsCache::new(Duration::from_secs(60)),
             homepage_cache: crate::routes::main_page::HomepageCache::new(Duration::from_secs(60)),
+            statistics_cache: crate::routes::statistics::StatisticsCache::new(std::time::Duration::from_secs(60)),
             discs_cache: DiscsCache::new(
                 Duration::from_secs(60),
                 Duration::from_secs(60),

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% macro stats_table(table, blue_emoji, green_emoji) %}
+<div class="statistics-column">
+<h4 class="statistics-section-title">{{ table.title }}</h4>
+{% if table.rows.is_empty() %}
+<p class="statistics-page-desc">No data.</p>
+{% else %}
+<div class="table-scroll">
+<table class="striped statistics-table">
+    <thead>
+        <tr>
+            <th>{{ table.label }}</th>
+            <th title="Unverified">{{ blue_emoji }}</th>
+            <th title="Verified">{{ green_emoji }}</th>
+            <th title="Percentage verified">{{ green_emoji }}%</th>
+            <th class="statistics-total-cell">Total</th>
+            <th title="Percent of total">%</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in table.rows %}
+        <tr>
+            <td>{% if let Some(flag) = r.flag %}<img class="flag-icon" src="/static/flags/{{ flag }}.svg" title="{{ r.name }}" alt=""> {% endif %}<a href="{{ r.url }}">{{ r.name }}</a></td>
+            <td>{{ r.blue }}</td>
+            <td>{{ r.green }}</td>
+            <td>{{ r.verified_pct }}</td>
+            <td class="statistics-total-cell">{{ r.total }}</td>
+            <td>{{ r.share_pct }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+    {% if let Some(totals) = table.totals %}
+    <tfoot>
+        <tr>
+            <th>{{ totals.name }}</th>
+            <th>{{ totals.blue }}</th>
+            <th>{{ totals.green }}</th>
+            <th>{{ totals.verified_pct }}</th>
+            <th class="statistics-total-cell">{{ totals.total }}</th>
+            <th>{{ totals.share_pct }}</th>
+        </tr>
+    </tfoot>
+    {% endif %}
+</table>
+</div>
+{% endif %}
+</div>
+{% endmacro %}
+
+{% block title %}{{ data.document_title }}{% endblock %}
+
+{% block content %}
+<h3 class="statistics-page-title">{% if let Some(url) = data.heading_url %}Statistics: <a href="{{ url }}">{{ data.heading }}</a>{% else %}{{ data.heading }}{% endif %}</h3>
+
+<div class="statistics-content">
+{% if data.heading_url.is_some() %}
+<p class="statistics-back-link"><a href="/statistics">&larr; All statistics</a></p>
+{% endif %}
+
+<p class="statistics-page-desc">Total discs: <strong>{{ data.total_size.discs }}</strong><br>
+Total size: <strong title="{{ data.total_size.bytes }} bytes">{{ data.total_size.human }}</strong></p>
+
+<div class="statistics-columns">
+{% if let Some(systems) = data.systems %}
+{% call stats_table(systems, blue_emoji, green_emoji) %}
+{% endif %}
+
+{% if let Some(regions) = data.regions %}
+{% call stats_table(regions, blue_emoji, green_emoji) %}
+{% endif %}
+
+<div class="statistics-column">
+<h4 class="statistics-section-title">Contributors</h4>
+{% if data.dumpers.is_empty() %}
+<p class="statistics-page-desc">No dumpers recorded.</p>
+{% else %}
+<div class="table-scroll">
+<table class="striped statistics-table">
+    <thead>
+        <tr>
+            <th>Dumper</th>
+            <th>Discs</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for d in data.dumpers %}
+        <tr>
+            <td><a href="{{ d.url }}">{{ d.username }}</a></td>
+            <td>{{ d.disc_count }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+    <tfoot>
+        <tr>
+            {% if data.more_dumpers %}
+            <td colspan="2"><em>...and many more. Thank you!</em></td>
+            {% else %}
+            <td colspan="2"><em>Thank you!</em></td>
+            {% endif %}
+        </tr>
+    </tfoot>
+</table>
+</div>
+{% endif %}
+</div>
+</div>
+</div>
+{% endblock %}

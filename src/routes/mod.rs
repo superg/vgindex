@@ -9,6 +9,7 @@ pub mod list;
 pub mod main_page;
 pub mod maintenance;
 pub mod queue;
+pub mod statistics;
 
 use askama::Template;
 use crate::auth::middleware::{AuthenticatedUser, CurrentUser};
@@ -57,6 +58,7 @@ pub fn build_router() -> Router<AppState> {
         .merge(api::routes())
         .merge(maintenance::routes())
         .merge(about::routes())
+        .merge(statistics::routes())
         .fallback(not_found_handler)
 }
 
@@ -213,6 +215,7 @@ fn canonical_route_segment(segment: &str) -> Option<&'static str> {
         "rebuild-cue" => Some("rebuild-cue"),
         "rss" => Some("rss"),
         "sbi" => Some("sbi"),
+        "statistics" => Some("statistics"),
         "submit" => Some("submit"),
         "trigger-archive-generation" => Some("trigger-archive-generation"),
         "transliterate" => Some("transliterate"),
