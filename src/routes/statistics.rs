@@ -24,8 +24,7 @@ pub fn routes() -> Router<AppState> {
 
 pub const STATISTICS_CACHE_TTL_SECONDS: u64 = 60 * 60;
 
-const MAIN_TOP_DUMPERS: i64 = 20;
-const FILTERED_TOP_DUMPERS: i64 = 10;
+const TOP_DUMPERS: i64 = 21;
 
 #[derive(serde::Deserialize)]
 struct StatisticsQuery {
@@ -277,7 +276,7 @@ async fn load_page(
         _ => None,
     };
 
-    let (dumpers, more_dumpers) = load_top_dumpers(pool, system, region, FILTERED_TOP_DUMPERS).await?;
+    let (dumpers, more_dumpers) = load_top_dumpers(pool, system, region, TOP_DUMPERS).await?;
     let total_size = load_total_size(pool, system, region).await?;
 
     Ok(Some(PageData {
@@ -302,7 +301,7 @@ async fn load_page(
 async fn load_main_page(pool: &PgPool) -> Result<PageData, sqlx::Error> {
     let systems = load_systems_table(pool, None).await?;
     let regions = load_regions_table(pool, None).await?;
-    let (dumpers, more_dumpers) = load_top_dumpers(pool, None, None, MAIN_TOP_DUMPERS).await?;
+    let (dumpers, more_dumpers) = load_top_dumpers(pool, None, None, TOP_DUMPERS).await?;
     let total_size = load_total_size(pool, None, None).await?;
     Ok(PageData {
         total_size,
@@ -491,6 +490,7 @@ async fn load_top_dumpers(
          JOIN discs d ON d.id = dd.disc_id
          JOIN users u ON u.id = dd.user_id
          WHERE d.status IN ('Unverified', 'Verified')
+           AND u.username <> 'Deleted'
            AND ($1::text IS NULL OR d.system_code = $1)
            AND ($2::text IS NULL OR EXISTS (
                  SELECT 1 FROM disc_regions dr
