@@ -262,7 +262,7 @@ async fn load_page(
     };
 
     let heading = match (system_name, region_name) {
-        (Some(s), Some(r)) => format!("{s} \u{2013} {r}"),
+        (Some(s), Some(r)) => format!("{s} - {r}"),
         (Some(s), None) => s,
         (None, Some(r)) => r,
         (None, None) => return load_main_page(pool).await.map(Some),
@@ -289,6 +289,7 @@ async fn load_page(
             &[
                 ("system", system.unwrap_or_default()),
                 ("region", region.unwrap_or_default()),
+                ("status", "Trusted"),
             ],
         )),
         systems,
@@ -515,6 +516,7 @@ async fn load_top_dumpers(
                     ("system", system_code.unwrap_or_default()),
                     ("region", region_code.unwrap_or_default()),
                     ("dumper", &d.username),
+                    ("status", "Trusted"),
                 ],
             ),
             username: d.username,

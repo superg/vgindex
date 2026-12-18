@@ -51,7 +51,7 @@
 {% block title %}{{ data.document_title }}{% endblock %}
 
 {% block content %}
-<h3 class="statistics-page-title">{% if let Some(url) = data.heading_url %}<a href="{{ url }}">{{ data.heading }}</a>{% else %}{{ data.heading }}{% endif %}</h3>
+<h3 class="statistics-page-title">{% if let Some(url) = data.heading_url %}Statistics: <a href="{{ url }}">{{ data.heading }}</a>{% else %}{{ data.heading }}{% endif %}</h3>
 
 <div class="statistics-content">
 {% if data.heading_url.is_some() %}
