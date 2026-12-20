@@ -6,6 +6,8 @@ use crate::services::validation;
 
 pub const MINIMUM_AUTOFILL_BUILD: u64 = 737;
 const MINIMUM_XGD_EXTRAS_BUILD: u64 = 769;
+const OUTDATED_BUILD_WARNING: &str =
+    "Warning: redumper build b769 or newer is recommended. Xbox extras are not filled from older builds.";
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ParsedRedumperLog {
@@ -32,13 +34,17 @@ pub struct ParsedRedumperLog {
     /// `protection: none` was explicitly reported and the field should clear.
     pub protection: Option<String>,
     pub layerbreaks: Option<Vec<String>>,
+    /// Set when the log's redumper build is too old to fill every field.
+    pub build_warning: Option<&'static str>,
 }
 
-pub fn has_supported_autofill_builds(log: &str) -> bool {
-    has_redumper_build_at_least(log, MINIMUM_AUTOFILL_BUILD)
+pub fn has_supported_autofill_builds(log: &str, trust_local_builds: bool) -> bool {
+    has_redumper_build_at_least(log, MINIMUM_AUTOFILL_BUILD, trust_local_builds)
 }
 
-fn has_redumper_build_at_least(log: &str, minimum_build: u64) -> bool {
+/// Every build header must meet `minimum_build`. With `trust_local_builds`, a
+/// `LOCAL` build counts as the newest redumper.
+fn has_redumper_build_at_least(log: &str, minimum_build: u64, trust_local_builds: bool) -> bool {
     let mut found_header = false;
 
     for line in log.lines() {
@@ -50,6 +56,9 @@ fn has_redumper_build_at_least(log: &str, minimum_build: u64) -> bool {
         let Some(value) = value.strip_suffix(')').map(str::trim) else {
             return false;
         };
+        if trust_local_builds && value == "LOCAL" {
+            continue;
+        }
         let Some(number) = value.strip_prefix('b') else {
             return false;
         };
@@ -68,22 +77,24 @@ fn has_redumper_build_at_least(log: &str, minimum_build: u64) -> bool {
 }
 
 pub fn parse(log: &str, known_system_codes: &[String]) -> ParsedRedumperLog {
-    parse_internal(log, known_system_codes, &[])
+    parse_internal(log, known_system_codes, &[], false)
 }
 
 pub fn parse_with_system_media(
     log: &str,
     known_systems: &[(String, Vec<String>)],
+    trust_local_builds: bool,
 ) -> ParsedRedumperLog {
     let known_system_codes: Vec<String> =
         known_systems.iter().map(|(code, _)| code.clone()).collect();
-    parse_internal(log, &known_system_codes, known_systems)
+    parse_internal(log, &known_system_codes, known_systems, trust_local_builds)
 }
 
 fn parse_internal(
     log: &str,
     known_system_codes: &[String],
     known_systems: &[(String, Vec<String>)],
+    trust_local_builds: bool,
 ) -> ParsedRedumperLog {
     let normalized = log.replace("\r\n", "\n").replace('\r', "\n");
     let lines: Vec<&str> = normalized.lines().collect();
@@ -95,7 +106,11 @@ fn parse_internal(
     let dump = latest_section(&lines, "DUMP");
 
     let mut result = ParsedRedumperLog::default();
-    let has_xgd_extras_build = has_redumper_build_at_least(log, MINIMUM_XGD_EXTRAS_BUILD);
+    let has_xgd_extras_build =
+        has_redumper_build_at_least(log, MINIMUM_XGD_EXTRAS_BUILD, trust_local_builds);
+    if !has_xgd_extras_build {
+        result.build_warning = Some(OUTDATED_BUILD_WARNING);
+    }
 
     if let Some(info) = info.as_deref() {
         result.version = scalar_value(info, "version:");
@@ -756,7 +771,7 @@ mod tests {
 *** INFO (time check: 0s)
 PS2 [disc.bin]:"#;
 
-        let parsed = parse_with_system_media(log, &systems_with_media());
+        let parsed = parse_with_system_media(log, &systems_with_media(), false);
 
         assert_eq!(parsed.system_code.as_deref(), Some("PS2"));
         assert_eq!(parsed.media_type.as_deref(), Some("cd"));
@@ -778,7 +793,7 @@ PS2 [disc.bin]:"#;
                 "drive information\n  profile: {profile}\n*** INFO (time check: 0s)\n{system} [disc.bin]:"
             );
             assert_eq!(
-                parse_with_system_media(&log, &systems_with_media())
+                parse_with_system_media(&log, &systems_with_media(), false)
                     .media_type
                     .as_deref(),
                 Some(expected),
@@ -791,21 +806,21 @@ PS2 [disc.bin]:"#;
     fn profile_does_not_select_media_without_a_detected_compatible_system() {
         let missing_system = "drive information\n  profile: CD-ROM\n*** INFO (time check: 0s)";
         assert_eq!(
-            parse_with_system_media(missing_system, &systems_with_media()).media_type,
+            parse_with_system_media(missing_system, &systems_with_media(), false).media_type,
             None
         );
 
         let incompatible =
             "drive information\n  profile: BD-ROM\n*** INFO (time check: 0s)\nPS2 [disc.bin]:";
         assert_eq!(
-            parse_with_system_media(incompatible, &systems_with_media()).media_type,
+            parse_with_system_media(incompatible, &systems_with_media(), false).media_type,
             None
         );
 
         let unknown =
             "drive information\n  profile: UNKNOWN\n*** INFO (time check: 0s)\nPS2 [disc.bin]:";
         assert_eq!(
-            parse_with_system_media(unknown, &systems_with_media()).media_type,
+            parse_with_system_media(unknown, &systems_with_media(), false).media_type,
             None
         );
     }
@@ -822,7 +837,7 @@ redumper (build: b739)
 PS2 [new.bin]:"#;
 
         assert_eq!(
-            parse_with_system_media(log, &systems_with_media())
+            parse_with_system_media(log, &systems_with_media(), false)
                 .media_type
                 .as_deref(),
             Some("cd")
@@ -922,11 +937,12 @@ dat:
     fn autofill_requires_every_redumper_build_to_be_supported() {
         let header = |build: &str| format!("redumper (build: {build})");
 
-        assert!(!has_supported_autofill_builds(&header("b736")));
-        assert!(has_supported_autofill_builds(&header("b737")));
-        assert!(has_supported_autofill_builds(&header("b1000")));
+        assert!(!has_supported_autofill_builds(&header("b736"), false));
+        assert!(has_supported_autofill_builds(&header("b737"), false));
+        assert!(has_supported_autofill_builds(&header("b1000"), false));
         assert!(has_supported_autofill_builds(
-            "  redumper (build: b737)  \r\nredumper (build: b900)"
+            "  redumper (build: b737)  \r\nredumper (build: b900)",
+            false
         ));
 
         for unsupported in [
@@ -941,7 +957,7 @@ dat:
             "redumper (build: b900)\nredumper (build: LOCAL)",
         ] {
             assert!(
-                !has_supported_autofill_builds(unsupported),
+                !has_supported_autofill_builds(unsupported, false),
                 "unexpectedly supported: {unsupported:?}"
             );
         }
@@ -959,7 +975,7 @@ dat (extra):
         let known_systems = systems_with_media();
 
         let log_at_build_769 = format!("redumper (build: b769)\n{log}");
-        let parsed = parse_with_system_media(&log_at_build_769, &known_systems);
+        let parsed = parse_with_system_media(&log_at_build_769, &known_systems, false);
         assert_eq!(
             parsed.dat.as_deref(),
             Some(
@@ -972,14 +988,47 @@ dat (extra):
                 "<rom name=\"xbox47.dmi\" size=\"2048\" crc=\"043bf884\" md5=\"efe2e7d26f6a375ea6a5e17074bcc908\" sha1=\"ab7246ac85974768f7f3fb79bd6f7bad33e818c8\" />\n<rom name=\"xbox47.pfi\" size=\"2048\" crc=\"8fc52135\" md5=\"51badb1da2cc5fb0b272061dab9ef75b\" sha1=\"1b1c6e61835799dd182dea5b3f3f35447216a8ac\" />"
             )
         );
+    }
 
-        for (build, expected) in [("b768", None), ("b769", parsed.extras.as_deref())] {
-            let versioned_log = format!("redumper (build: {build})\n{log}");
-            assert_eq!(
-                parse_with_system_media(&versioned_log, &known_systems)
-                    .extras.as_deref(),
-                expected
-            );
+    #[test]
+    fn old_builds_warn_for_every_system_but_only_skip_xgd_extras() {
+        let rom = r#"<rom name="disc.extra" size="2048" crc="043bf884" md5="efe2e7d26f6a375ea6a5e17074bcc908" sha1="ab7246ac85974768f7f3fb79bd6f7bad33e818c8" />"#;
+        let header = |build: &str| format!("redumper (build: {build})\n");
+
+        for (system, is_xgd) in [("XBOX", true), ("PS2", false)] {
+            for (headers, trust_local_builds, supported) in [
+                (header("b737"), false, false),
+                (header("b768"), false, false),
+                (header("b769"), false, true),
+                (header("b769") + &header("b768"), false, false),
+                (header("LOCAL"), false, false),
+                (header("b768"), true, false),
+                (header("b769"), true, true),
+                (header("LOCAL"), true, true),
+                (header("LOCAL") + &header("b769"), true, true),
+                (header("LOCAL") + &header("b768"), true, false),
+                (String::new(), true, false),
+            ] {
+                let log = format!(
+                    "{headers}*** INFO (time check: 0s)\n{system} [disc.bin]:\n*** HASH (time check: 0s)\ndat:\n{rom}\ndat (extra):\n{rom}"
+                );
+                let parsed =
+                    parse_with_system_media(&log, &systems_with_media(), trust_local_builds);
+                let case = format!("{system}, trusted: {trust_local_builds}, {headers:?}");
+
+                assert_eq!(parsed.system_code.as_deref(), Some(system), "{case}");
+                assert_eq!(parsed.dat.as_deref(), Some(rom), "{case}");
+                assert_eq!(
+                    parsed.extras.as_deref(),
+                    (supported || !is_xgd).then_some(rom),
+                    "{case}"
+                );
+                assert_eq!(
+                    parsed.build_warning,
+                    (!supported).then_some(OUTDATED_BUILD_WARNING),
+                    "{case}"
+                );
+            }
         }
     }
 
@@ -1213,7 +1262,7 @@ copyright:
 
 *** SPLIT (time check: 0s)"#;
 
-        let parsed = parse_with_system_media(log, &systems_with_media());
+        let parsed = parse_with_system_media(log, &systems_with_media(), false);
 
         assert_eq!(parsed.system_code.as_deref(), Some("DVD-VIDEO"));
         assert_eq!(parsed.media_type.as_deref(), Some("dvd5"));

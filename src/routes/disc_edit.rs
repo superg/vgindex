@@ -7462,6 +7462,16 @@ mod operation_delta_tests {
 
         assert!(template.contains(r#"<input type="file" id="dump-log-file-input" accept=".log,.zip" hidden>"#));
         assert!(!template.contains(r#"<small id="dump-log-fill-status""#));
+        assert!(template.contains(r#"<button type="button" id="dump-log-upload-btn">"#));
+        assert!(template.contains(r#"<button type="button" id="dump-log-fill-btn">"#));
+        assert!(!template.contains("dump-log-clear-btn"));
+        assert!(!script.contains("dump-log-clear-btn"));
+        assert!(!script.contains("uploadButton.hidden"));
+        assert!(!script.contains("fillButton.hidden"));
+        assert!(script.contains("setDumpLogBusy(form.dataset.submitting === 'true');"));
+        assert!(script.contains("status.scrollIntoView({ block: 'center' });"));
+        assert!(script.contains("seedOverrides: textarea.dumpLogSeedOverrides || null"));
+        assert!(script.contains("textarea.dumpLogSeedOverrides = saved.seedOverrides || null;"));
 
         assert!(script.contains("function initDumpLogFill()"));
         assert!(script.contains("fetch('/api/parse-redumper-log'"));
@@ -7505,6 +7515,7 @@ mod operation_delta_tests {
         assert!(script.contains("response.status === 422"));
         assert!(script.contains("data.error === 'unsupported_redumper_build'"));
         assert!(script.contains("error.dumpLogFillMessage = data.message"));
+        assert!(script.contains("warningMessage += ' ' + data.build_warning;"));
         assert!(script.contains("restoreDumpLogFillStatus();"));
         assert!(script.contains("initDumpLogFill();"));
         assert!(css.contains(".disc-edit .dump-log-fill-controls"));

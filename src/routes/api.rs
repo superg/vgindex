@@ -87,12 +87,13 @@ async fn parse_redumper_log(
     Ok(Json(redumper_log::parse_with_system_media(
         &req.log,
         &known_systems,
+        user.role.can_moderate(),
     ))
     .into_response())
 }
 
 fn can_use_redumper_autofill(role: UserRole, log: &str) -> bool {
-    role.can_moderate() || redumper_log::has_supported_autofill_builds(log)
+    redumper_log::has_supported_autofill_builds(log, role.can_moderate())
 }
 
 const UNSUPPORTED_REDUMPER_BUILD_MESSAGE: &str =
@@ -138,6 +139,7 @@ mod tests {
         assert!(handler.contains("RequireAuth(user): RequireAuth"));
         assert!(handler.contains("csrf::verify_headers(&user, &headers)?"));
         assert!(handler.contains("redumper_log::parse_with_system_media("));
+        assert!(handler.contains("user.role.can_moderate(),"));
         assert!(
             handler.find("can_use_redumper_autofill").unwrap()
                 < handler.find("get_all_systems").unwrap()
@@ -145,12 +147,26 @@ mod tests {
     }
 
     #[test]
-    fn moderators_bypass_the_redumper_build_requirement() {
-        let unsupported = "redumper (build: LOCAL)";
-        assert!(!can_use_redumper_autofill(UserRole::User, unsupported));
-        assert!(!can_use_redumper_autofill(UserRole::UserPlus, unsupported));
-        assert!(can_use_redumper_autofill(UserRole::Moderator, unsupported));
-        assert!(can_use_redumper_autofill(UserRole::Admin, ""));
+    fn only_local_builds_depend_on_role_for_redumper_autofill() {
+        let local = "redumper (build: LOCAL)";
+        for (role, local_allowed) in [
+            (UserRole::User, false),
+            (UserRole::UserPlus, false),
+            (UserRole::Moderator, true),
+            (UserRole::Admin, true),
+        ] {
+            assert_eq!(can_use_redumper_autofill(role, local), local_allowed);
+            assert!(can_use_redumper_autofill(role, "redumper (build: b737)"));
+            for rejected in [
+                "",
+                "no build line",
+                "redumper (build: b736)",
+                "redumper (build: b7x7)",
+                "redumper (build: LOCAL)\nredumper (build: b736)",
+            ] {
+                assert!(!can_use_redumper_autofill(role, rejected), "{rejected:?}");
+            }
+        }
     }
 
     #[tokio::test]
