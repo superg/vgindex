@@ -7097,7 +7097,15 @@ mod operation_delta_tests {
         assert!(script.contains("'bca_mastering': 18"));
         assert!(script.contains("function initInlineFieldResizing()"));
         assert!(script.contains("form.addEventListener('input', refit);"));
-        assert!(script.contains("return Math.max(defaultWidthPx(input.name, font)"));
+        assert!(script.contains("return Math.max(defaultWidthPx(input, font)"));
+        assert!(script.contains("var TEXT_BUFFER_CHARS = 1;"));
+        assert!(script.contains("function inputExtraPx(input, font)"));
+        assert!(!script.contains("INPUT_PADDING"));
+        assert!(script.contains("if (!hasValue && RING_DEFAULT_WIDTHS[cls])"));
+        assert!(script.contains(
+            "var RING_CSV_COL_CLASSES = ['ring-tools', 'ring-moulds', 'ring-addmoulds'];"
+        ));
+        assert!(script.contains("return widest > 0 ? measureText(', ', font) + widest : 0;"));
         assert!(script.contains("function fitInlineInput(input)"));
         assert!(script.contains("function fitInlineInputSoon(input)"));
         assert!(script.contains("window.requestAnimationFrame"));

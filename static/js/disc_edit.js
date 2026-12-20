@@ -980,7 +980,7 @@ function fitTextareaWidth(ta) {
         if (w > maxW) maxW = w;
     });
     if (maxW > 0) {
-        ta.style.width = (maxW + INPUT_PADDING) + 'px';
+        ta.style.width = (maxW + inputExtraPx(ta, font)) + 'px';
     }
 }
 
@@ -1009,7 +1009,8 @@ function getInputFont(input) {
 }
 
 var MIN_INPUT_WIDTH = 40;
-var INPUT_PADDING = 24;
+// Free space after the text, in characters, for every field sized from its text.
+var TEXT_BUFFER_CHARS = 1;
 var INDEPENDENT_INLINE_FIELDS = {
     'serial': true,
     'edition': true,
@@ -1036,10 +1037,19 @@ var DEFAULT_WIDTHS = {
     'bca_mastering': 18
 };
 
-function defaultWidthPx(name, font) {
-    var chars = DEFAULT_WIDTHS[name];
+// Width a field needs beyond its text: the buffer plus its own padding and borders.
+function inputExtraPx(input, font) {
+    var cs = window.getComputedStyle(input);
+    var box = [cs.paddingLeft, cs.paddingRight, cs.borderLeftWidth, cs.borderRightWidth];
+    return box.reduce(function (sum, px) {
+        return sum + (parseFloat(px) || 0);
+    }, measureText('0'.repeat(TEXT_BUFFER_CHARS), font));
+}
+
+function defaultWidthPx(input, font) {
+    var chars = DEFAULT_WIDTHS[input.name];
     if (!chars) return MIN_INPUT_WIDTH;
-    return measureText('M'.repeat(chars), font) + INPUT_PADDING;
+    return measureText('M'.repeat(chars), font) + inputExtraPx(input, font);
 }
 
 function isIndependentlySizedInlineField(name) {
@@ -1048,7 +1058,7 @@ function isIndependentlySizedInlineField(name) {
 
 function contentWidthPx(input) {
     var font = getInputFont(input);
-    return Math.max(defaultWidthPx(input.name, font), measureText(input.value, font) + INPUT_PADDING);
+    return Math.max(defaultWidthPx(input, font), measureText(input.value, font) + inputExtraPx(input, font));
 }
 
 function fitInlineInput(input) {
@@ -1079,10 +1089,11 @@ function initInlineFieldResizing() {
 function fitDiscMetaSelect(select) {
     if (!select) return;
     var font = getInputFont(select);
+    var extra = inputExtraPx(select, font);
     var maxW = MIN_INPUT_WIDTH;
     Array.prototype.forEach.call(select.options || [], function (option) {
         if (option.hidden) return;
-        var w = measureText(option.textContent || option.label || option.value, font) + 54;
+        var w = measureText(option.textContent || option.label || option.value, font) + extra;
         if (w > maxW) maxW = w;
     });
     select.style.width = maxW + 'px';
@@ -1094,7 +1105,7 @@ function fitDiscMetaFields() {
     });
     document.querySelectorAll('.disc-meta-row > input[name="disc_number"]').forEach(function (input) {
         var font = getInputFont(input);
-        input.style.width = (measureText('000', font) + INPUT_PADDING) + 'px';
+        input.style.width = (measureText('000', font) + inputExtraPx(input, font)) + 'px';
     });
 }
 
@@ -1153,6 +1164,20 @@ var RING_DEFAULT_WIDTHS = {
     'ring-comment': 6
 };
 
+// Columns holding comma-separated entries.
+var RING_CSV_COL_CLASSES = ['ring-tools', 'ring-moulds', 'ring-addmoulds'];
+
+// Room to append one more entry as wide as the widest one already in the column.
+function ringCsvReservePx(inputs, font) {
+    var widest = 0;
+    inputs.forEach(function (inp) {
+        inp.value.split(',').forEach(function (entry) {
+            widest = Math.max(widest, measureText(entry.trim(), font));
+        });
+    });
+    return widest > 0 ? measureText(', ', font) + widest : 0;
+}
+
 function fitRingColumns() {
     var tbody = document.getElementById('ring-tbody');
     if (!tbody) return;
@@ -1161,13 +1186,18 @@ function fitRingColumns() {
         var inputs = tbody.querySelectorAll('.' + cls);
         if (inputs.length === 0) return;
         var font = getInputFont(inputs[0]);
+        var extra = inputExtraPx(inputs[0], font);
         var maxW = MIN_INPUT_WIDTH;
+        var hasValue = false;
+        var csvReserve = RING_CSV_COL_CLASSES.indexOf(cls) !== -1 ? ringCsvReservePx(inputs, font) : 0;
         inputs.forEach(function (inp) {
-            var w = measureText(inp.value, font) + INPUT_PADDING;
+            if (inp.value.trim() !== '') hasValue = true;
+            var w = measureText(inp.value, font) + extra + csvReserve;
             if (w > maxW) maxW = w;
         });
-        if (maxW <= MIN_INPUT_WIDTH && RING_DEFAULT_WIDTHS[cls]) {
-            maxW = measureText('M'.repeat(RING_DEFAULT_WIDTHS[cls]), font) + INPUT_PADDING;
+        // Defaults are guesses for empty columns; columns with data stay as narrow as possible.
+        if (!hasValue && RING_DEFAULT_WIDTHS[cls]) {
+            maxW = measureText('M'.repeat(RING_DEFAULT_WIDTHS[cls]), font) + extra;
         }
         _ringColWidths[cls] = maxW;
         inputs.forEach(function (inp) {
