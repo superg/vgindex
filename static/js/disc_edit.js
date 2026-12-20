@@ -1416,14 +1416,14 @@ function getDumpLogFormIdentity(form) {
 
 function saveDumpLogSession(form) {
     var textarea = form.querySelector('textarea[name="dump_log"]');
-    var clearButton = form.querySelector('#dump-log-clear-btn');
-    if (!textarea || !clearButton || clearButton.hidden) {
+    var uploaded = !!textarea && textarea.classList.contains('dump-log-scrollable');
+    if (!uploaded && !pendingDumpLogFillMessage) {
         clearDumpLogSession();
         return;
     }
 
     var saved = {
-        state: textarea.classList.contains('dump-log-scrollable') ? 'uploaded' : 'filled',
+        uploaded: uploaded,
         identity: getDumpLogFormIdentity(form),
         message: pendingDumpLogFillMessage
     };
@@ -1444,43 +1444,37 @@ function clearDumpLogSession() {
     }
 }
 
-function setDumpLogControls(mode) {
+function setDumpLogBusy(busy) {
     var uploadButton = document.getElementById('dump-log-upload-btn');
     var fillButton = document.getElementById('dump-log-fill-btn');
-    var clearButton = document.getElementById('dump-log-clear-btn');
     var textarea = document.querySelector('textarea[name="dump_log"]');
-    var busy = mode === 'busy';
-    var loaded = mode === 'loaded';
     if (textarea) textarea.readOnly = busy;
-    if (uploadButton) {
-        uploadButton.hidden = loaded;
-        uploadButton.disabled = busy;
-    }
-    if (fillButton) {
-        fillButton.hidden = loaded;
-        fillButton.disabled = busy;
-    }
-    if (clearButton) clearButton.hidden = !loaded;
+    if (uploadButton) uploadButton.disabled = busy;
+    if (fillButton) fillButton.disabled = busy;
 }
 
 function setDumpLogTextareaState(textarea, uploaded) {
     if (!textarea) return;
     textarea.readOnly = false;
     textarea.classList.toggle('dump-log-scrollable', uploaded);
-    textarea.style.height = '';
+    // Uploaded logs stay compact and scroll; other text is shown in full.
+    if (uploaded) {
+        textarea.style.height = '';
+    } else {
+        autoExpand(textarea);
+    }
 }
 
 function resetDumpLogInput(textarea) {
     textarea.value = '';
     textarea.dumpLogZipArchive = null;
     setDumpLogTextareaState(textarea, false);
-    autoExpand(textarea);
 
     var fileInput = document.getElementById('dump-log-file-input');
     if (fileInput) fileInput.value = '';
 }
 
-function setDumpLogFillStatus(message) {
+function setDumpLogFillStatus(message, keepScroll) {
     var status = document.getElementById('dump-log-fill-status');
     if (!message) {
         if (status) status.remove();
@@ -1496,6 +1490,12 @@ function setDumpLogFillStatus(message) {
         anchor.parentNode.insertBefore(status, anchor);
     }
     status.textContent = message;
+    if (keepScroll) return;
+    // The fill buttons can be far below the message, so bring it into view.
+    var rect = status.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+        status.scrollIntoView({ block: 'center' });
+    }
 }
 
 function preserveDumpLogFillStatus(message) {
@@ -1520,12 +1520,7 @@ function restoreDumpLogFillStatus() {
         && saved.identity === getDumpLogFormIdentity(form);
     if (!matchesForm) return;
 
-    if (saved.state === 'uploaded') {
-        setDumpLogTextareaState(textarea, true);
-    }
-    if (saved.state === 'uploaded' || saved.state === 'filled') {
-        setDumpLogControls('loaded');
-    }
+    if (saved.uploaded) setDumpLogTextareaState(textarea, true);
     if (!saved.message) return;
 
     setDumpLogFillStatus(saved.message);
@@ -1781,7 +1776,6 @@ function applyDumpLogJsonText(valuesByName) {
     textarea.dumpLogZipArchive = null;
     textarea.value = String(value);
     setDumpLogTextareaState(textarea, false);
-    setDumpLogControls('ready');
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
     return 1;
 }
@@ -1928,7 +1922,6 @@ function initDumpLogDragDrop() {
                     }
                     textarea.dumpLogZipArchive = null;
                     setDumpLogTextareaState(textarea, false);
-                    setDumpLogControls('ready');
                     var seeded = applyDumpLogZipJson(seed, true);
                     seeded += applyDumpLogZipFields(bytes);
                     setDumpLogFillStatus(seeded
@@ -1994,47 +1987,30 @@ function initDumpLogDragDrop() {
 
 function initDumpLogFill() {
     var button = document.getElementById('dump-log-fill-btn');
-    var clearButton = document.getElementById('dump-log-clear-btn');
     var textarea = document.querySelector('textarea[name="dump_log"]');
     if (!button || !textarea) return;
 
     textarea.addEventListener('change', function () {
+        // Edited text is no longer the uploaded file.
         textarea.dumpLogZipArchive = null;
-        if (textarea.classList.contains('dump-log-scrollable')) {
-            setDumpLogControls('loaded');
-            clearDumpLogSession();
-            return;
-        }
-        if (!clearButton || clearButton.hidden || textarea.readOnly) return;
-        setDumpLogControls('ready');
+        textarea.classList.remove('dump-log-scrollable');
         clearDumpLogSession();
     });
-
-    if (clearButton) {
-        clearButton.addEventListener('click', function () {
-            resetDumpLogInput(textarea);
-            textarea.dumpLogLatestUploadId++;
-            setDumpLogFillStatus('');
-            setDumpLogControls('ready');
-            clearDumpLogSession();
-            textarea.focus();
-        });
-    }
 
     button.addEventListener('click', function () {
         if (!textarea.value.trim()) {
             setDumpLogFillStatus('Paste a redumper log first.');
-            textarea.focus();
+            textarea.focus({ preventScroll: true });
             return;
         }
         var zipArchive = textarea.dumpLogZipArchive || null;
         textarea.dumpLogZipArchive = null;
         var requestBody = JSON.stringify({ log: textarea.value });
-        setDumpLogControls('busy');
+        setDumpLogBusy(true);
 
         var csrfMeta = document.querySelector('meta[name="csrf-token"]');
         var csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
-        setDumpLogFillStatus('Reading log…');
+        setDumpLogFillStatus('Reading log…', true);
 
         fetch('/api/parse-redumper-log', {
             method: 'POST',
@@ -2087,17 +2063,15 @@ function initDumpLogFill() {
                 }
                 applied += applyDumpLogZipFields(zipArchive.bytes);
             }
+            if (data.build_warning) {
+                warningMessage += ' ' + data.build_warning;
+            }
+            setDumpLogBusy(false);
             if (applied === 0) {
-                if (textarea.classList.contains('dump-log-scrollable')) {
-                    setDumpLogControls('loaded');
-                } else {
-                    setDumpLogControls('ready');
-                }
                 setDumpLogFillStatus('No supported values were found.' + warningMessage);
                 return;
             }
 
-            setDumpLogControls('loaded');
             var message = 'Filled ' + applied + (applied === 1 ? ' field.' : ' fields.') + warningMessage;
             var form = document.getElementById('disc-edit-form');
             var validateButton = form
@@ -2113,13 +2087,13 @@ function initDumpLogFill() {
             }
             preserveDumpLogFillStatus(message);
             form.requestSubmit(validateButton);
+            // Stay busy until the validated page replaces this one.
+            setDumpLogBusy(form.dataset.submitting === 'true');
         }).catch(function (error) {
             if (error && error.invalidDumpLog && textarea.classList.contains('dump-log-scrollable')) {
                 resetDumpLogInput(textarea);
-            } else {
-                setDumpLogTextareaState(textarea, false);
             }
-            setDumpLogControls('ready');
+            setDumpLogBusy(false);
             setDumpLogFillStatus(error && error.dumpLogFillMessage
                 ? error.dumpLogFillMessage
                 : 'Could not read the log. Please try again.');
@@ -2205,6 +2179,7 @@ document.addEventListener('DOMContentLoaded', function () {
         window.addEventListener('pageshow', function (event) {
             if (!event.persisted) return;
             delete form.dataset.submitting;
+            setDumpLogBusy(false);
             form.removeAttribute('aria-busy');
             form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (button) {
                 button.disabled = false;
