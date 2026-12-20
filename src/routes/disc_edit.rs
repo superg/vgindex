@@ -7094,7 +7094,10 @@ mod operation_delta_tests {
         assert!(script.contains("'barcode': true"));
         assert!(script.contains("'universal_hash': true"));
         assert!(script.contains("'universal_hash': 18"));
-        assert!(script.contains("function attachIndependentInlineResize(input)"));
+        assert!(script.contains("'bca_mastering': 18"));
+        assert!(script.contains("function initInlineFieldResizing()"));
+        assert!(script.contains("form.addEventListener('input', refit);"));
+        assert!(script.contains("return Math.max(defaultWidthPx(input.name, font)"));
         assert!(script.contains("function fitInlineInput(input)"));
         assert!(script.contains("function fitInlineInputSoon(input)"));
         assert!(script.contains("window.requestAnimationFrame"));

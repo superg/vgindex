@@ -12,11 +12,6 @@ function addInlineEntry(containerId, name) {
     var input = document.createElement('input');
     input.type = 'text';
     input.name = name;
-    if (last) {
-        input.style.width = last.style.width;
-    } else if (name === 'bca_mastering') {
-        input.style.width = '18ch';
-    }
     var annotation = container.querySelector('.review-field-annotation');
     if (name === 'edition') {
         var row = document.createElement('div');
@@ -33,9 +28,7 @@ function addInlineEntry(containerId, name) {
         } else {
             container.appendChild(row);
         }
-        var pairedInput = row.querySelector('input[name="edition_foreign"]');
-        attachIndependentInlineResize(pairedInput);
-        fitInlineInput(pairedInput);
+        fitInlineGroupForInput(row.querySelector('input[name="edition_foreign"]'));
     } else if (annotation) {
         container.insertBefore(input, annotation);
     } else {
@@ -43,10 +36,8 @@ function addInlineEntry(containerId, name) {
     }
     if (name === 'edition') {
         attachEditionSelector(input);
-    } else if (isIndependentlySizedInlineField(name)) {
-        attachIndependentInlineResize(input);
-        fitInlineInput(input);
     }
+    fitInlineGroupForInput(input);
     input.focus();
 }
 
@@ -81,7 +72,6 @@ function attachEditionSelector(input) {
         fitInlineInputSoon(input);
         input.focus();
     });
-    attachIndependentInlineResize(input);
 }
 
 function ensureEditionSelectorGroup(input) {
@@ -1030,6 +1020,7 @@ var INDEPENDENT_INLINE_FIELDS = {
     'universal_hash': true
 };
 
+// Minimum widths in characters: fields grow past these to fit their value, never below.
 var DEFAULT_WIDTHS = {
     'serial': 18,
     'edition': 18,
@@ -1041,7 +1032,8 @@ var DEFAULT_WIDTHS = {
     'internal_serial': 18,
     'volume_label': 18,
     'layerbreak': 8,
-    'universal_hash': 18
+    'universal_hash': 18,
+    'bca_mastering': 18
 };
 
 function defaultWidthPx(name, font) {
@@ -1056,9 +1048,7 @@ function isIndependentlySizedInlineField(name) {
 
 function contentWidthPx(input) {
     var font = getInputFont(input);
-    var w = measureText(input.value, font) + INPUT_PADDING;
-    if (w > MIN_INPUT_WIDTH) return w;
-    return defaultWidthPx(input.name, font);
+    return Math.max(defaultWidthPx(input.name, font), measureText(input.value, font) + INPUT_PADDING);
 }
 
 function fitInlineInput(input) {
@@ -1075,22 +1065,15 @@ function fitInlineInputSoon(input) {
     }
 }
 
-function attachIndependentInlineResize(input) {
-    if (!input || !isIndependentlySizedInlineField(input.name)) return;
-    if (input.dataset && input.dataset.inlineResize === 'true') return;
-    if (input.dataset) input.dataset.inlineResize = 'true';
-    input.addEventListener('input', function () {
-        fitInlineInput(input);
-    });
-    input.addEventListener('change', function () {
-        fitInlineInput(input);
-    });
-}
-
-function initIndependentInlineResizing() {
-    document.querySelectorAll('.inline-field-values input').forEach(function (input) {
-        attachIndependentInlineResize(input);
-    });
+// Delegated so inputs added or re-rendered later resize without their own listeners.
+function initInlineFieldResizing() {
+    var form = document.getElementById('disc-edit-form');
+    if (!form) return;
+    function refit(event) {
+        if (event.target.matches('.inline-field-values input')) fitInlineGroupForInput(event.target);
+    }
+    form.addEventListener('input', refit);
+    form.addEventListener('change', refit);
 }
 
 function fitDiscMetaSelect(select) {
@@ -1129,16 +1112,10 @@ function fitInlineGroup(container) {
         fitIndependentInlineInputs(container);
         return;
     }
-    var font = getInputFont(inputs[0]);
-    var maxW = MIN_INPUT_WIDTH;
+    var maxW = 0;
     inputs.forEach(function (inp) {
-        var w = measureText(inp.value, font) + INPUT_PADDING;
-        if (w > maxW) maxW = w;
+        maxW = Math.max(maxW, contentWidthPx(inp));
     });
-    if (maxW <= MIN_INPUT_WIDTH) {
-        var name = inputs[0].name;
-        maxW = defaultWidthPx(name, font);
-    }
     inputs.forEach(function (inp) {
         inp.style.width = maxW + 'px';
     });
@@ -2126,7 +2103,7 @@ document.addEventListener('DOMContentLoaded', function () {
     initTransliterate();
     initDumpLogFill();
     initDumpLogDragDrop();
-    initIndependentInlineResizing();
+    initInlineFieldResizing();
     var picTa = document.querySelector('textarea[name="pic"]');
     if (picTa) picTa.addEventListener('input', updatePicLayerbreakHint);
     fitDiscMetaFields();
