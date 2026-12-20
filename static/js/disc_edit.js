@@ -1425,7 +1425,8 @@ function saveDumpLogSession(form) {
     var saved = {
         uploaded: uploaded,
         identity: getDumpLogFormIdentity(form),
-        message: pendingDumpLogFillMessage
+        message: pendingDumpLogFillMessage,
+        seedOverrides: textarea.dumpLogSeedOverrides || null
     };
     try {
         window.sessionStorage.setItem(DUMP_LOG_SESSION_KEY, JSON.stringify(saved));
@@ -1468,6 +1469,7 @@ function setDumpLogTextareaState(textarea, uploaded) {
 function resetDumpLogInput(textarea) {
     textarea.value = '';
     textarea.dumpLogZipArchive = null;
+    textarea.dumpLogSeedOverrides = null;
     setDumpLogTextareaState(textarea, false);
 
     var fileInput = document.getElementById('dump-log-file-input');
@@ -1521,6 +1523,7 @@ function restoreDumpLogFillStatus() {
     if (!matchesForm) return;
 
     if (saved.uploaded) setDumpLogTextareaState(textarea, true);
+    textarea.dumpLogSeedOverrides = saved.seedOverrides || null;
     if (!saved.message) return;
 
     setDumpLogFillStatus(saved.message);
@@ -1881,6 +1884,7 @@ function initDumpLogDragDrop() {
         if (uploadId !== textarea.dumpLogLatestUploadId || rejectUploadWhileParsing()) return;
         textarea.value = text;
         textarea.dumpLogZipArchive = zipArchive;
+        textarea.dumpLogSeedOverrides = null;
         setDumpLogTextareaState(textarea, true);
         fillButton.click();
     }
@@ -1921,6 +1925,7 @@ function initDumpLogDragDrop() {
                         return;
                     }
                     textarea.dumpLogZipArchive = null;
+                    textarea.dumpLogSeedOverrides = null;
                     setDumpLogTextareaState(textarea, false);
                     var seeded = applyDumpLogZipJson(seed, true);
                     seeded += applyDumpLogZipFields(bytes);
@@ -1993,6 +1998,7 @@ function initDumpLogFill() {
     textarea.addEventListener('change', function () {
         // Edited text is no longer the uploaded file.
         textarea.dumpLogZipArchive = null;
+        textarea.dumpLogSeedOverrides = null;
         textarea.classList.remove('dump-log-scrollable');
         clearDumpLogSession();
     });
@@ -2004,7 +2010,6 @@ function initDumpLogFill() {
             return;
         }
         var zipArchive = textarea.dumpLogZipArchive || null;
-        textarea.dumpLogZipArchive = null;
         var requestBody = JSON.stringify({ log: textarea.value });
         setDumpLogBusy(true);
 
@@ -2039,30 +2044,34 @@ function initDumpLogFill() {
         }).then(function (data) {
             var applied = applyParsedRedumperLog(data);
             var warningMessage = '';
-            if (zipArchive) {
-                var seed = parseDumpLogZipJson(zipArchive.bytes);
-                if (seed && typeof seed === 'object' && !Array.isArray(seed)) {
-                    // Warn if seed JSON differs from redumper log parsing
-                    if (data.system_code && String(data.system_code).trim()) {
-                        var seedValues = Object.create(null);
-                        collectDumpLogJsonFields(seed, seedValues);
-                        var seedSystem = seedValues.system_code;
-                        var seedMedia = seedValues.media_type;
-                        var seedSystemValue = seedSystem && seedSystem[seedSystem.length - 1];
-                        var seedMediaValue = seedMedia && seedMedia[seedMedia.length - 1];
-                        var differs = (seedSystemValue
-                            && String(seedSystemValue) !== String(data.system_code))
-                            || (data.media_type && seedMediaValue
-                                && String(seedMediaValue) !== String(data.media_type));
-                        if (differs) {
-                            warningMessage = ' Warning: Set to ' + (seedSystemValue || data.system_code) + ' ' + (seedMediaValue || data.media_type || '')
-                                + ' but Redumper log suggests ' + data.system_code + ' ' + (data.media_type || '');
-                        }
+            // The ZIP is gone after validation, but its system/media overrides are kept.
+            var seed = zipArchive
+                ? parseDumpLogZipJson(zipArchive.bytes)
+                : textarea.dumpLogSeedOverrides;
+            if (seed && typeof seed === 'object' && !Array.isArray(seed)) {
+                var seedValues = Object.create(null);
+                collectDumpLogJsonFields(seed, seedValues);
+                var seedSystem = seedValues.system_code;
+                var seedMedia = seedValues.media_type;
+                var seedSystemValue = seedSystem && seedSystem[seedSystem.length - 1];
+                var seedMediaValue = seedMedia && seedMedia[seedMedia.length - 1];
+                textarea.dumpLogSeedOverrides = seedSystemValue || seedMediaValue
+                    ? { system_code: seedSystemValue, media_type: seedMediaValue }
+                    : null;
+                // Warn if seed JSON differs from redumper log parsing
+                if (data.system_code && String(data.system_code).trim()) {
+                    var differs = (seedSystemValue
+                        && String(seedSystemValue) !== String(data.system_code))
+                        || (data.media_type && seedMediaValue
+                            && String(seedMediaValue) !== String(data.media_type));
+                    if (differs) {
+                        warningMessage = ' Warning: Set to ' + (seedSystemValue || data.system_code) + ' ' + (seedMediaValue || data.media_type || '')
+                            + ' but Redumper log suggests ' + data.system_code + ' ' + (data.media_type || '');
                     }
-                    applied += applyDumpLogZipJson(seed, false);
                 }
-                applied += applyDumpLogZipFields(zipArchive.bytes);
+                applied += applyDumpLogZipJson(seed, false);
             }
+            if (zipArchive) applied += applyDumpLogZipFields(zipArchive.bytes);
             if (data.build_warning) {
                 warningMessage += ' ' + data.build_warning;
             }

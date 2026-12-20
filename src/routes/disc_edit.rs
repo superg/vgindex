@@ -7470,6 +7470,8 @@ mod operation_delta_tests {
         assert!(!script.contains("fillButton.hidden"));
         assert!(script.contains("setDumpLogBusy(form.dataset.submitting === 'true');"));
         assert!(script.contains("status.scrollIntoView({ block: 'center' });"));
+        assert!(script.contains("seedOverrides: textarea.dumpLogSeedOverrides || null"));
+        assert!(script.contains("textarea.dumpLogSeedOverrides = saved.seedOverrides || null;"));
 
         assert!(script.contains("function initDumpLogFill()"));
         assert!(script.contains("fetch('/api/parse-redumper-log'"));
