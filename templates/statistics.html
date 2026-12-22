@@ -70,9 +70,10 @@ Total size: <strong title="{{ data.total_size.bytes }} bytes">{{ data.total_size
 {% call stats_table(regions, blue_emoji, green_emoji) %}
 {% endif %}
 
+{% if let Some(dumpers) = data.dumpers %}
 <div class="statistics-column">
 <h4 class="statistics-section-title">Contributors</h4>
-{% if data.dumpers.is_empty() %}
+{% if dumpers.is_empty() %}
 <p class="statistics-page-desc">No dumpers recorded.</p>
 {% else %}
 <div class="table-scroll">
@@ -84,7 +85,7 @@ Total size: <strong title="{{ data.total_size.bytes }} bytes">{{ data.total_size
         </tr>
     </thead>
     <tbody>
-        {% for d in data.dumpers %}
+        {% for d in dumpers %}
         <tr>
             <td><a href="{{ d.url }}">{{ d.username }}</a></td>
             <td>{{ d.disc_count }}</td>
@@ -105,5 +106,6 @@ Total size: <strong title="{{ data.total_size.bytes }} bytes">{{ data.total_size
 {% endif %}
 </div>
 </div>
+{% endif %}
 </div>
 {% endblock %}
