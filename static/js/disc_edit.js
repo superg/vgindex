@@ -507,7 +507,7 @@ function renderRingEntries() {
     }
 
     var showOffset = mediaIsCd();
-    var showSampleStart = showOffset && systemHasFlag('has_sample_start');
+    var showSampleStart = showOffset && systemHasFlag('has_sample_start') && cuesheetSupportsAudioMetadata();
     var showOffsetExtra = showOffset && systemHasOffsetExtra();
     var showRemoveButton = !isAddMode();
     var showCueVariant = showOffset && canAddRingcodeEntries() && !isAddMode();
@@ -896,9 +896,30 @@ function applyCueRules() {
     });
 }
 
+function cuesheetSupportsAudioMetadata() {
+    var cue = document.querySelector('textarea[name="cuesheet"]');
+    if (!cue || cue.value.trim() === '') return true;
+    var lines = cue.value.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (line.indexOf('REM SESSION ') === 0) return false;
+        var track = line.match(/^TRACK \d{2} (.+)$/);
+        if (track && track[1] !== 'AUDIO') return false;
+    }
+    return true;
+}
+
+function applyAudioMetadataFieldVisibility() {
+    var show = cuesheetSupportsAudioMetadata() && systemHasFlag('has_universal_hash');
+    document.querySelectorAll('[data-field-flag="has_universal_hash"]').forEach(function (el) {
+        setFormFieldVisible(el, show);
+    });
+}
+
 function refreshMediaDependentUi() {
     applyMediaFieldVisibility();
     applyCueRules();
+    applyAudioMetadataFieldVisibility();
     saveRingFromDom();
     renderRingEntries();
     fitRingColumns();
@@ -911,6 +932,7 @@ function refreshSelectionDependentUi() {
     applySystemFieldVisibility();
     refreshMediaDependentUi();
     enforceAddMinimalMode();
+    applyAudioMetadataFieldVisibility();
     refreshLanguageVariantLocks();
 }
 
@@ -2154,6 +2176,15 @@ document.addEventListener('DOMContentLoaded', function () {
         mediaSel.addEventListener('change', function () {
             refreshSelectionDependentUi();
             fitDiscMetaFields();
+        });
+    }
+    var cue = document.querySelector('textarea[name="cuesheet"]');
+    if (cue) {
+        cue.addEventListener('input', function () {
+            applyAudioMetadataFieldVisibility();
+            saveRingFromDom();
+            renderRingEntries();
+            fitRingColumns();
         });
     }
 

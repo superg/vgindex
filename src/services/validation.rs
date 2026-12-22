@@ -468,6 +468,32 @@ pub fn cuesheet_has_only_audio_tracks(text: &str) -> bool {
     found_track
 }
 
+pub fn cuesheet_supports_audio_metadata(text: &str) -> bool {
+    if validate_cuesheet(text).is_err() {
+        return false;
+    }
+
+    for line in text.lines().map(str::trim) {
+        if is_cue_session_line(line) {
+            return false;
+        }
+
+        if let Some((_number, mode)) = parse_cue_track_line(line) {
+            if mode != "AUDIO" {
+                return false;
+            }
+        }
+    }
+
+    true
+}
+
+pub fn supports_audio_metadata(cue: Option<&str>) -> bool {
+    cue.map_or(true, |cue| {
+        cue.trim().is_empty() || cuesheet_supports_audio_metadata(cue)
+    })
+}
+
 fn cuesheet_session_has_only_audio_tracks(text: &str, session_number: u32) -> bool {
     if validate_cuesheet(text).is_err() {
         return false;
@@ -1306,6 +1332,34 @@ FILE \"Track 02.bin\" BINARY\n\
         assert!(!cuesheet_has_only_audio_tracks(mixed));
         assert!(!cuesheet_has_only_audio_tracks(""));
         assert!(!cuesheet_has_only_audio_tracks("TRACK 01 AUDIO"));
+    }
+
+    #[test]
+    fn test_cuesheet_supports_audio_metadata() {
+        let mixed_session = "FILE \"disc.bin\" BINARY\n\
+  TRACK 01 MODE1/2352\n\
+    INDEX 01 00:00:00\n\
+  TRACK 02 AUDIO\n\
+    INDEX 01 00:00:00";
+        assert!(!cuesheet_supports_audio_metadata(mixed_session));
+
+        let audio_then_data = "REM SESSION 01\n\
+FILE \"audio.bin\" BINARY\n\
+  TRACK 01 AUDIO\n\
+    INDEX 01 00:00:00\n\
+REM SESSION 02\n\
+FILE \"data.bin\" BINARY\n\
+  TRACK 02 MODE1/2352\n\
+    INDEX 01 00:00:00";
+        assert!(!cuesheet_supports_audio_metadata(audio_then_data));
+
+        let data_only = "FILE \"data.bin\" BINARY\n\
+  TRACK 01 MODE1/2352\n\
+    INDEX 01 00:00:00";
+        assert!(!cuesheet_supports_audio_metadata(data_only));
+        assert!(supports_audio_metadata(None));
+        assert!(supports_audio_metadata(Some("  ")));
+        assert!(!supports_audio_metadata(Some(data_only)));
     }
 
     #[test]

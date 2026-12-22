@@ -12,7 +12,7 @@ use crate::auth::middleware::{AuthenticatedUser, CurrentUser};
 use crate::config::SiteConfig;
 use crate::db::models::*;
 use crate::error::{AppError, AppResult};
-use crate::services::disc_service;
+use crate::services::{disc_service, validation};
 use crate::AppState;
 
 /// Sentinel timestamp on imported public-history rows for discs which had no
@@ -1204,7 +1204,8 @@ async fn disc_view(
                 &ring_rows,
                 detail.disc.media_type.is_cd(),
                 show_cue_variants,
-                detail.system.has_sample_start,
+                detail.system.has_sample_start
+                    && validation::supports_audio_metadata(detail.disc.cue.as_deref()),
                 detail.system.has_offset_extra,
             ),
             ring_rows,
@@ -1249,7 +1250,8 @@ async fn disc_view(
             cue_title: cue_disc_meta.title,
             cue_performer: cue_disc_meta.performer,
             cue_songwriter: cue_disc_meta.songwriter,
-            show_universal_hash: detail.system.has_universal_hash,
+            show_universal_hash: detail.system.has_universal_hash
+                && validation::supports_audio_metadata(detail.disc.cue.as_deref()),
             universal_hash,
             sector_ranges,
             show_sector_ranges: detail.system.has_sector_ranges,

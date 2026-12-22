@@ -1357,7 +1357,8 @@ async fn edit_page(
             media_has_dmi_json: media_has_dmi_json.clone(),
             dmi_hex: detail.disc.dmi.as_deref().map(|data| format_compact_hex(data)).unwrap_or_default(),
 
-            show_universal_hash: detail.system.has_universal_hash,
+            show_universal_hash: detail.system.has_universal_hash
+                && validation::supports_audio_metadata(detail.disc.cue.as_deref()),
             show_protection: detail.system.has_protection,
             protection: detail.disc.protection.clone().unwrap_or_default(),
             show_sector_ranges: detail.system.has_sector_ranges,
@@ -1371,7 +1372,8 @@ async fn edit_page(
                 .as_deref()
                 .map(normalize_sbi_hex_case)
                 .unwrap_or_default(),
-            has_sample_start: detail.system.has_sample_start,
+            has_sample_start: detail.system.has_sample_start
+                && validation::supports_audio_metadata(detail.disc.cue.as_deref()),
             universal_hash: detail
                 .disc
                 .universal_hash
@@ -2331,7 +2333,8 @@ async fn render_form_with_context(
         media_has_dmi_json,
         dmi_hex: normalize_hex_dump_for_render(form.dmi.as_deref(), HexStyle::Compact),
 
-        show_universal_hash: has_sys(|s| s.has_universal_hash),
+        show_universal_hash: has_sys(|s| s.has_universal_hash)
+            && validation::supports_audio_metadata(form.cue.as_deref()),
         show_protection: has_sys(|s| s.has_protection),
         protection: form.protection.clone().unwrap_or_default(),
         show_sector_ranges: has_sys(|s| s.has_sector_ranges),
@@ -2342,7 +2345,8 @@ async fn render_form_with_context(
             .as_deref()
             .map(normalize_sbi_hex_case)
             .unwrap_or_default(),
-        has_sample_start: has_sys(|s| s.has_sample_start),
+        has_sample_start: has_sys(|s| s.has_sample_start)
+            && validation::supports_audio_metadata(form.cue.as_deref()),
         universal_hash: form
             .universal_hash
             .as_deref()
@@ -4433,7 +4437,11 @@ fn filter_unsupported_fields_for_changes(
     if !validation::media_allows_bca_mastering(&media.code) {
         filtered.bca_mastering.clear();
     }
-    if !system.has_universal_hash {
+    let supports_audio_metadata = validation::supports_audio_metadata(form.cue.as_deref());
+    if !system.has_universal_hash
+        || (form.cue.as_deref().is_some_and(|cue| !cue.trim().is_empty())
+            && !supports_audio_metadata)
+    {
         filtered.universal_hash = None;
     }
     if !system.has_protection {
@@ -4472,7 +4480,7 @@ fn filter_unsupported_fields_for_changes(
         media_layers,
         media_is_cd,
         system.has_offset_extra,
-        system.has_sample_start,
+        system.has_sample_start && supports_audio_metadata,
     );
 
     filtered

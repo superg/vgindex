@@ -15,7 +15,7 @@ use crate::auth::{
 use crate::config::SiteConfig;
 use crate::db::models::*;
 use crate::error::{AppError, AppResult};
-use crate::services::{disc_service, queue_service};
+use crate::services::{disc_service, queue_service, validation};
 use crate::AppState;
 
 use super::compact_query_url;
@@ -1143,7 +1143,8 @@ fn build_review_template(
         media_has_dmi_json: build_media_has_dmi_json(&ref_data.all_media_types),
         dmi_hex: json_opt_str("dmi"),
 
-        show_universal_hash: has_sys(|s| s.has_universal_hash),
+        show_universal_hash: has_sys(|s| s.has_universal_hash)
+            && validation::supports_audio_metadata(Some(&json_opt_str("cuesheet"))),
         show_protection: has_sys(|s| s.has_protection),
         protection: json_opt_str("protection"),
         show_sector_ranges: has_sys(|s| s.has_sector_ranges),
@@ -1156,7 +1157,8 @@ fn build_review_template(
         ),
         sbi: json_opt_str("sbi"),
         universal_hash,
-        has_sample_start: has_sys(|s| s.has_sample_start),
+        has_sample_start: has_sys(|s| s.has_sample_start)
+            && validation::supports_audio_metadata(Some(&json_opt_str("cuesheet"))),
 
         cue: json_opt_str("cuesheet"),
         files_xml: json_opt_str("dat"),
@@ -1733,7 +1735,9 @@ fn apply_review_diff_context(
                 template.show_exe_date = system.has_exe_date;
                 template.exe_date_label = system.exe_date_label();
                 template.show_edc = system.has_edc;
-                template.show_universal_hash = system.has_universal_hash;
+                template.show_universal_hash =
+                    system.has_universal_hash
+                        && validation::supports_audio_metadata(Some(&template.cue));
                 template.show_protection = system.has_protection;
                 template.show_sector_ranges = system.has_sector_ranges;
                 template.show_pvd = system.has_pvd;
@@ -1745,7 +1749,8 @@ fn apply_review_diff_context(
                         .iter()
                         .find(|media| media.code == template.media_type_code)
                         .map_or(false, |media| media.dmi);
-                template.has_sample_start = system.has_sample_start;
+                template.has_sample_start =
+                    system.has_sample_start && validation::supports_audio_metadata(Some(&template.cue));
             }
         }
 
