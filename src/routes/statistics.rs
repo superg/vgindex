@@ -23,11 +23,13 @@ pub fn routes() -> Router<AppState> {
 }
 
 pub const STATISTICS_CACHE_TTL_SECONDS: u64 = 60 * 60;
+const STATISTICS_CACHE_CAPACITY: usize = 8192;
 
 const TOP_DUMPERS: i64 = 21;
 
 #[derive(serde::Deserialize)]
 struct StatisticsQuery {
+    dumper: Option<String>,
     system: Option<String>,
     region: Option<String>,
 }
@@ -38,7 +40,7 @@ struct PageData {
     document_title: String,
     systems: Option<StatsTable>,
     regions: Option<StatsTable>,
-    dumpers: Vec<TopDumper>,
+    dumpers: Option<Vec<TopDumper>>,
     more_dumpers: bool,
     total_size: TotalSize,
 }
@@ -107,8 +109,9 @@ struct TopDumper {
 
 #[derive(Clone)]
 pub struct StatisticsCache {
-    pages: Arc<Mutex<HashMap<(String, String), (Instant, Arc<PageData>)>>>,
+    pages: Arc<Mutex<HashMap<(String, String, String), (Instant, Arc<PageData>)>>>,
     ttl: Duration,
+    capacity: usize,
 }
 
 impl StatisticsCache {
@@ -116,16 +119,20 @@ impl StatisticsCache {
         Self {
             pages: Arc::new(Mutex::new(HashMap::new())),
             ttl,
+            capacity: STATISTICS_CACHE_CAPACITY,
         }
     }
 
     async fn get(
         &self,
         pool: &PgPool,
+        dumper: Option<&str>,
+        dumper_id: Option<i32>,
         system: Option<&str>,
         region: Option<&str>,
     ) -> Result<Option<Arc<PageData>>, sqlx::Error> {
         let key = (
+            dumper.unwrap_or_default().to_string(),
             system.unwrap_or_default().to_string(),
             region.unwrap_or_default().to_string(),
         );
@@ -140,13 +147,14 @@ impl StatisticsCache {
             }
         };
 
-        match load_page(pool, system, region).await {
+        match load_page(pool, dumper, dumper_id, system, region).await {
             Ok(Some(data)) => {
                 let data = Arc::new(data);
-                self.pages
-                    .lock()
-                    .await
-                    .insert(key, (Instant::now(), data.clone()));
+                let mut pages = self.pages.lock().await;
+                if pages.len() >= self.capacity {
+                    pages.clear();
+                }
+                pages.insert(key, (Instant::now(), data.clone()));
                 Ok(Some(data))
             }
             Ok(None) => Ok(None),
@@ -182,9 +190,34 @@ async fn statistics_page(
         value.as_deref().map(str::trim).filter(|v| !v.is_empty())
     }
 
+    let dumper = match non_empty(&query.dumper) {
+        Some(username) => {
+            let Some((id, username)) = sqlx::query_as::<_, (i32, String)>(
+                "SELECT id, username FROM users
+                 WHERE LOWER(username) = LOWER($1) AND username <> 'Deleted'",
+            )
+            .bind(username)
+            .fetch_optional(&state.pool)
+            .await?
+            else {
+                return Err(AppError::NotFound);
+            };
+            Some((id, username))
+        }
+        None => None,
+    };
+    let dumper_id = dumper.as_ref().map(|(id, _)| *id);
+    let dumper_name = dumper.as_ref().map(|(_, name)| name.as_str());
+
     let data = state
         .statistics_cache
-        .get(&state.pool, non_empty(&query.system), non_empty(&query.region))
+        .get(
+            &state.pool,
+            dumper_name,
+            dumper_id,
+            non_empty(&query.system),
+            non_empty(&query.region),
+        )
         .await?
         .ok_or(AppError::NotFound)?;
 
@@ -226,6 +259,8 @@ struct DumperRow {
 
 async fn load_page(
     pool: &PgPool,
+    dumper: Option<&str>,
+    dumper_id: Option<i32>,
     system: Option<&str>,
     region: Option<&str>,
 ) -> Result<Option<PageData>, sqlx::Error> {
@@ -260,24 +295,49 @@ async fn load_page(
         None => None,
     };
 
-    let heading = match (system_name, region_name) {
-        (Some(s), Some(r)) => format!("{s} - {r}"),
-        (Some(s), None) => s,
-        (None, Some(r)) => r,
-        (None, None) => return load_main_page(pool).await.map(Some),
-    };
+    if dumper.is_none() && system.is_none() && region.is_none() {
+        return load_main_page(pool).await.map(Some);
+    }
+    let mut heading_parts = Vec::new();
+    if let Some(dumper) = dumper {
+        heading_parts.push(dumper.to_string());
+    }
+    if let Some(system) = &system_name {
+        heading_parts.push(system.clone());
+    }
+    if let Some(region) = &region_name {
+        heading_parts.push(region.clone());
+    }
+    let heading = heading_parts.join(" - ");
 
     let systems = match (system, region) {
-        (None, Some(region)) => Some(load_systems_table(pool, Some(region)).await?),
+        (None, Some(region)) => {
+            Some(load_systems_table(pool, Some(region), dumper, dumper_id).await?)
+        }
+        (None, None) if dumper.is_some() => {
+            Some(load_systems_table(pool, None, dumper, dumper_id).await?)
+        }
         _ => None,
     };
     let regions = match (system, region) {
-        (Some(system), None) => Some(load_regions_table(pool, Some(system)).await?),
+        (Some(system), None) => {
+            Some(load_regions_table(pool, Some(system), dumper, dumper_id).await?)
+        }
+        (None, None) if dumper.is_some() => {
+            Some(load_regions_table(pool, None, dumper, dumper_id).await?)
+        }
         _ => None,
     };
 
-    let (dumpers, more_dumpers) = load_top_dumpers(pool, system, region, TOP_DUMPERS).await?;
-    let total_size = load_total_size(pool, system, region).await?;
+    let (dumpers, more_dumpers) = match dumper {
+        Some(_) => (None, false),
+        None => {
+            let (dumpers, more) =
+                load_top_dumpers(pool, system, region, TOP_DUMPERS).await?;
+            (Some(dumpers), more)
+        }
+    };
+    let total_size = load_total_size(pool, system, region, dumper_id).await?;
 
     Ok(Some(PageData {
         total_size,
@@ -288,6 +348,7 @@ async fn load_page(
             &[
                 ("system", system.unwrap_or_default()),
                 ("region", region.unwrap_or_default()),
+                ("dumper", dumper.unwrap_or_default()),
                 ("status", "Trusted"),
             ],
         )),
@@ -299,10 +360,10 @@ async fn load_page(
 }
 
 async fn load_main_page(pool: &PgPool) -> Result<PageData, sqlx::Error> {
-    let systems = load_systems_table(pool, None).await?;
-    let regions = load_regions_table(pool, None).await?;
+    let systems = load_systems_table(pool, None, None, None).await?;
+    let regions = load_regions_table(pool, None, None, None).await?;
     let (dumpers, more_dumpers) = load_top_dumpers(pool, None, None, TOP_DUMPERS).await?;
-    let total_size = load_total_size(pool, None, None).await?;
+    let total_size = load_total_size(pool, None, None, None).await?;
     Ok(PageData {
         total_size,
         heading: "Statistics".to_string(),
@@ -310,7 +371,7 @@ async fn load_main_page(pool: &PgPool) -> Result<PageData, sqlx::Error> {
         document_title: "Statistics".to_string(),
         systems: Some(systems),
         regions: Some(regions),
-        dumpers,
+        dumpers: Some(dumpers),
         more_dumpers,
     })
 }
@@ -319,6 +380,7 @@ async fn load_total_size(
     pool: &PgPool,
     system_code: Option<&str>,
     region_code: Option<&str>,
+    dumper_id: Option<i32>,
 ) -> Result<TotalSize, sqlx::Error> {
     let (discs, bytes) = sqlx::query_as::<_, (i64, i64)>(
         "SELECT COUNT(*), COALESCE(SUM(s.size), 0)::bigint
@@ -330,10 +392,14 @@ async fn load_total_size(
            AND ($1::text IS NULL OR d.system_code = $1)
            AND ($2::text IS NULL OR EXISTS (
                  SELECT 1 FROM disc_regions dr
-                 WHERE dr.disc_id = d.id AND dr.region_code = $2))",
+                 WHERE dr.disc_id = d.id AND dr.region_code = $2))
+           AND ($3::int IS NULL OR EXISTS (
+                 SELECT 1 FROM disc_dumpers dd
+                 WHERE dd.disc_id = d.id AND dd.user_id = $3))",
     )
     .bind(system_code)
     .bind(region_code)
+    .bind(dumper_id)
     .fetch_one(pool)
     .await?;
 
@@ -343,6 +409,8 @@ async fn load_total_size(
 async fn load_systems_table(
     pool: &PgPool,
     region_code: Option<&str>,
+    dumper: Option<&str>,
+    dumper_id: Option<i32>,
 ) -> Result<StatsTable, sqlx::Error> {
     let rows = sqlx::query_as::<_, SystemStatsRow>(
         "SELECT s.code, s.manufacturer, s.name,
@@ -354,17 +422,27 @@ async fn load_systems_table(
            AND ($1::text IS NULL OR EXISTS (
                  SELECT 1 FROM disc_regions dr
                  WHERE dr.disc_id = d.id AND dr.region_code = $1))
+           AND ($2::int IS NULL OR EXISTS (
+                 SELECT 1 FROM disc_dumpers dd
+                 WHERE dd.disc_id = d.id AND dd.user_id = $2))
          GROUP BY s.code, s.manufacturer, s.name
          ORDER BY COUNT(*) DESC, LOWER(CONCAT_WS(' ', NULLIF(s.manufacturer, ''), s.name))",
     )
     .bind(region_code)
+    .bind(dumper_id)
     .fetch_all(pool)
     .await?;
 
     let mut totals = StatsRow {
         name: "Total".to_string(),
         flag: None,
-        url: compact_query_url("/discs", &[("region", region_code.unwrap_or_default())]),
+        url: compact_query_url(
+            "/discs",
+            &[
+                ("region", region_code.unwrap_or_default()),
+                ("dumper", dumper.unwrap_or_default()),
+            ],
+        ),
         blue: 0,
         green: 0,
         total: 0,
@@ -384,6 +462,7 @@ async fn load_systems_table(
                     &[
                         ("system", r.code.trim()),
                         ("region", region_code.unwrap_or_default()),
+                        ("dumper", dumper.unwrap_or_default()),
                     ],
                 ),
                 flag: None,
@@ -410,6 +489,8 @@ async fn load_systems_table(
 async fn load_regions_table(
     pool: &PgPool,
     system_code: Option<&str>,
+    dumper: Option<&str>,
+    dumper_id: Option<i32>,
 ) -> Result<StatsTable, sqlx::Error> {
     let rows = sqlx::query_as::<_, RegionStatsRow>(
         "SELECT r.code::text AS code, r.name::text AS name, r.flag_code::text AS flag_code,
@@ -420,35 +501,32 @@ async fn load_regions_table(
          JOIN regions r ON r.code = dr.region_code
          WHERE d.status IN ('Unverified', 'Verified')
            AND ($1::text IS NULL OR d.system_code = $1)
+           AND ($2::int IS NULL OR EXISTS (
+                 SELECT 1 FROM disc_dumpers dd
+                 WHERE dd.disc_id = d.id AND dd.user_id = $2))
          GROUP BY r.code, r.name, r.flag_code, r.sort_order
          ORDER BY COUNT(*) DESC, r.sort_order, r.name",
     )
     .bind(system_code)
+    .bind(dumper_id)
     .fetch_all(pool)
     .await?;
 
     let (blue, green) = sqlx::query_as::<_, (i64, i64)>(
-        "SELECT COUNT(*) FILTER (WHERE status = 'Unverified'),
-                COUNT(*) FILTER (WHERE status = 'Verified')
-         FROM discs
-         WHERE status IN ('Unverified', 'Verified')
-           AND ($1::text IS NULL OR system_code = $1)",
+        "SELECT COUNT(*) FILTER (WHERE d.status = 'Unverified'),
+                COUNT(*) FILTER (WHERE d.status = 'Verified')
+         FROM discs d
+         WHERE d.status IN ('Unverified', 'Verified')
+           AND ($1::text IS NULL OR d.system_code = $1)
+           AND ($2::int IS NULL OR EXISTS (
+                 SELECT 1 FROM disc_dumpers dd
+                 WHERE dd.disc_id = d.id AND dd.user_id = $2))",
     )
     .bind(system_code)
+    .bind(dumper_id)
     .fetch_one(pool)
     .await?;
     let all_discs = blue + green;
-
-    let totals = system_code.map(|system| StatsRow {
-        name: "Total".to_string(),
-        flag: None,
-        url: compact_query_url("/discs", &[("system", system)]),
-        blue,
-        green,
-        total: all_discs,
-        verified_pct: percent(green, all_discs),
-        share_pct: percent(all_discs, all_discs),
-    });
 
     let rows = rows
         .into_iter()
@@ -458,6 +536,7 @@ async fn load_regions_table(
                 &[
                     ("system", system_code.unwrap_or_default()),
                     ("region", r.code.trim()),
+                    ("dumper", dumper.unwrap_or_default()),
                 ],
             ),
             flag: Some(r.flag_code.trim().to_lowercase()).filter(|f| !f.is_empty()),
@@ -474,7 +553,7 @@ async fn load_regions_table(
         title: "Regions",
         label: "Region",
         rows,
-        totals,
+        totals: None,
     })
 }
 
@@ -511,12 +590,11 @@ async fn load_top_dumpers(
         .take(limit as usize)
         .map(|d| TopDumper {
             url: compact_query_url(
-                "/discs",
+                "/statistics",
                 &[
                     ("system", system_code.unwrap_or_default()),
                     ("region", region_code.unwrap_or_default()),
                     ("dumper", &d.username),
-                    ("status", "Trusted"),
                 ],
             ),
             username: d.username,
