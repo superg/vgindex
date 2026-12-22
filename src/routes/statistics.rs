@@ -439,17 +439,6 @@ async fn load_regions_table(
     .await?;
     let all_discs = blue + green;
 
-    let totals = system_code.map(|system| StatsRow {
-        name: "Total".to_string(),
-        flag: None,
-        url: compact_query_url("/discs", &[("system", system)]),
-        blue,
-        green,
-        total: all_discs,
-        verified_pct: percent(green, all_discs),
-        share_pct: percent(all_discs, all_discs),
-    });
-
     let rows = rows
         .into_iter()
         .map(|r| StatsRow {
@@ -474,7 +463,7 @@ async fn load_regions_table(
         title: "Regions",
         label: "Region",
         rows,
-        totals,
+        totals: None,
     })
 }
 
