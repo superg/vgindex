@@ -782,10 +782,17 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
         <label>Extras Dat
             <textarea name="extras" rows="5" spellcheck="false" class="hex-dump-input auto-expand fixed-80" placeholder='<rom name="..." size="..." crc="..." md5="..." sha1="..." />'>{{ extras }}</textarea>
         </label>
-        {% if self.has_old_multiline("extras") %}
-        <label class="review-old-textarea">Previous
-            <textarea rows="5" spellcheck="false" class="hex-dump-input auto-expand fixed-80" readonly>{{ self.old_multiline("extras") }}</textarea>
-        </label>
+        {% if self.has_annotations_for("extras") %}
+        <div class="review-field-annotation extras-review-annotation">
+            {% for ann in self.annotations_for("extras") %}
+            <div>
+            <span class="review-field-annotation-label">{{ ann.label }}:</span>
+            {% for item in ann.values %}
+            <span class="review-field-annotation-item item-{{ ann.kind }}">{{ item }}</span>
+            {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
         {% endif %}
     </div>
     {% if can_retarget_submission %}
