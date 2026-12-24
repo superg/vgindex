@@ -1643,6 +1643,7 @@ fn build_review_diff_context(
         "edition",
         "barcode",
         "bca_mastering",
+        "extras",
     ] {
         let old = array_strings(&db_snapshot[field]);
         let new = array_strings(&submitted_snapshot[field]);
@@ -1670,7 +1671,6 @@ fn build_review_diff_context(
         "dmi",
         "cuesheet",
         "dat",
-        "extras",
     ] {
         let old = &db_snapshot[field];
         let new = &submitted_snapshot[field];
@@ -4340,8 +4340,16 @@ mod tests {
     fn review_annotations_include_added_removed_sets_and_old_multiline_sidecars() {
         let mut db = old_snapshot();
         db["dmi"] = serde_json::json!("0000 : 01 02 03 04 05");
+        db["extras"] = serde_json::json!([
+            "<rom name=\"old.dmi\" size=\"2048\" />",
+            "<rom name=\"removed.pfi\" size=\"2048\" />"
+        ]);
         let mut submitted = submitted_snapshot();
         submitted["dmi"] = serde_json::json!("0000 : 01 02 03 04 06");
+        submitted["extras"] = serde_json::json!([
+            "<rom name=\"old.dmi\" size=\"2048\" />",
+            "<rom name=\"added.ss\" size=\"2048\" />"
+        ]);
         let mut ref_data = ref_data();
         ref_data
             .all_systems
@@ -4383,6 +4391,14 @@ mod tests {
         assert_eq!(
             annotation_values(&template, "serial", "Added"),
             vec!["NEW-003".to_string()]
+        );
+        assert_eq!(
+            annotation_values(&template, "extras", "Removed"),
+            vec!["<rom name=\"removed.pfi\" size=\"2048\" />".to_string()]
+        );
+        assert_eq!(
+            annotation_values(&template, "extras", "Added"),
+            vec!["<rom name=\"added.ss\" size=\"2048\" />".to_string()]
         );
         assert_eq!(
             annotation_values(&template, "universal_hash", "Changed from"),

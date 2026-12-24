@@ -3405,6 +3405,21 @@ body:has(.disc-edit) footer.container hr {
     padding: 0 0.3rem;
     border-radius: 2px;
 }
+.extras-review-annotation {
+    display: block;
+    overflow: visible;
+    contain: inline-size;
+    white-space: normal;
+}
+#extras-field {
+    flex-wrap: wrap;
+}
+.extras-review-annotation .review-field-annotation-item {
+    display: table;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
 .inline-field-values .edition-value-picker {
     display: inline-flex;
     align-items: center;
