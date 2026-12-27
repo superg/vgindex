@@ -77,6 +77,7 @@
                             <li><a href="/disc/submit">Add Disc</a></li>
                             <li><a href="/discs?dumper={{ self.url_encode(user.username) }}">My Discs</a></li>
                             <li{% if user.draft_count > 0 %} class="has-drafts"{% endif %}><a href="/queue?status=Pending%20and%20Draft&amp;submitter={{ self.url_encode(user.username) }}">My Submissions</a></li>
+                            <li><a href="/statistics?dumper={{ self.url_encode(user.username) }}">My Statistics</a></li>
                             {% if user.role.can_moderate() %}
                             <li><a href="/maintenance">Maintenance</a></li>
                             {% endif %}

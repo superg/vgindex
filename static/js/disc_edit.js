@@ -1710,7 +1710,9 @@ function applyDumpLogJsonScalar(value, replace, controls) {
         || String(value).trim() === '') return 0;
 
     var isChoice = controls[0].type === 'radio' || controls[0].type === 'checkbox';
-    if (!replace && controls.some(function (item) {
+    var isProtection = controls[0].name === 'protection'
+        || controls[0].getAttribute('data-json-seed-key') === 'protection';
+    if (!replace && !isProtection && controls.some(function (item) {
         return isChoice ? item.checked : (item.value || '').trim() !== '';
     })) {
         return 0;
@@ -1730,7 +1732,11 @@ function applyDumpLogJsonScalar(value, replace, controls) {
             })) {
             return 0;
         }
-        control.value = text;
+        if (isProtection && control.value.trim()) {
+            control.value += (/\n$/.test(control.value) ? '' : '\n') + text;
+        } else {
+            control.value = text;
+        }
     }
     control.dispatchEvent(new Event('input', { bubbles: true }));
     control.dispatchEvent(new Event('change', { bubbles: true }));
