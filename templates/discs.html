@@ -409,6 +409,7 @@
                     <option value="edition" {% if sort_column == "edition" %}selected{% endif %}>Edition</option>
                     <option value="language" {% if sort_column == "language" %}selected{% endif %}>Language</option>
                     <option value="serial" {% if sort_column == "serial" %}selected{% endif %}>Serial</option>
+                    <option value="internal_serial" {% if sort_column == "internal_serial" %}selected{% endif %}>Internal Serial</option>
                     <option value="status" {% if sort_column == "status" %}selected{% endif %}>Status</option>
                     <option value="added" {% if sort_column == "added" %}selected{% endif %}>Date added</option>
                     <option value="modified" {% if sort_column == "modified" %}selected{% endif %}>Date modified</option>
@@ -532,6 +533,7 @@
                 <th class="edition-col"><a href="{{ self.sort_url("edition", next_edition_order) }}">Edition{% if sort_column == "edition" %} {% if sort_order == "asc" %}▼{% else %}▲{% endif %}{% endif %}</a></th>
                 <th class="language-col"><a href="{{ self.sort_url("language", next_language_order) }}">Language{% if sort_column == "language" %} {% if sort_order == "asc" %}▼{% else %}▲{% endif %}{% endif %}</a></th>
                 <th class="serial-col"><a href="{{ self.sort_url("serial", next_serial_order) }}">Serial{% if sort_column == "serial" %} {% if sort_order == "asc" %}▼{% else %}▲{% endif %}{% endif %}</a></th>
+                <th class="internal-serial-col"><a href="{{ self.sort_url("internal_serial", next_internal_serial_order) }}">Internal Serial{% if sort_column == "internal_serial" %} {% if sort_order == "asc" %}▼{% else %}▲{% endif %}{% endif %}</a></th>
                 <th class="status-col"><a href="{{ self.sort_url("status", next_status_order) }}">Status{% if sort_column == "status" %} {% if sort_order == "asc" %}▼{% else %}▲{% endif %}{% endif %}</a></th>
             </tr>
         </thead>
@@ -556,11 +558,12 @@
                 <td class="truncate edition-col" title="{{ disc.edition_display }}">{{ disc.edition_display }}</td>
                 <td class="language-col"><span class="language-flags">{% for lang in disc.language_flags %}<img class="flag-icon" src="/static/flags/{{ lang.code }}.svg" title="{{ lang.name }}" alt="{{ lang.name }}">{% endfor %}</span></td>
                 <td class="truncate serial-col" title="{{ disc.serial }}"><small>{{ disc.serial }}</small></td>
+                <td class="truncate internal-serial-col" title="{{ disc.internal_serial }}"><small>{{ disc.internal_serial }}</small></td>
                 <td class="status-col" title="{{ disc.status_display }}"><span class="status-dot {{ disc.status_class }}"></span></td>
             </tr>
             {% endfor %}
             {% if discs.is_empty() %}
-            <tr><td colspan="{% if current_user.is_some() %}9{% else %}8{% endif %}">No discs found.</td></tr>
+            <tr><td colspan="{% if current_user.is_some() %}10{% else %}9{% endif %}">No discs found.</td></tr>
             {% endif %}
         </tbody>
     </table>
