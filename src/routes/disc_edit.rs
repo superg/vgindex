@@ -128,6 +128,7 @@ pub(crate) struct DiscEditTemplate {
 
     pub system_code: String,
     pub media_type_code: String,
+    pub media_has_ss: bool,
     pub max_layers: u32,
     pub media_layers_json: String,
     pub systems_media_json: String,
@@ -1210,6 +1211,7 @@ async fn edit_page(
 
             system_code: detail.disc.system_code.clone(),
             media_type_code: detail.disc.media_type.code().to_string(),
+            media_has_ss: detail.disc.media_type.has_ss(),
             max_layers,
             media_layers_json,
             systems_media_json,
@@ -2212,6 +2214,7 @@ async fn render_form_with_context(
 
         system_code: form.system_code.clone(),
         media_type_code: form.media_type.clone(),
+        media_has_ss: media_has_ss(&ref_data.all_media_types, form.media_type.trim()),
         max_layers,
         media_layers_json,
         systems_media_json,
@@ -2998,6 +3001,9 @@ async fn edit_submit(
     let can_edit_directly = user.role.can_edit_directly();
     preserve_existing_status_for_submission(&mut form, &detail, can_edit_directly);
     let ref_data = fetch_ref_data(&state.pool).await?;
+    if media_has_ss(&ref_data.all_media_types, form.media_type.trim()) {
+        populate_xbox_internal_serial(&mut form);
+    }
     let mut errors = validate_form(&form, &ref_data.all_media_types, &ref_data.all_systems);
     errors.extend(validate_tag_selection(&form.tags, &ref_data.all_tags));
     errors.extend(validate_edit_submission_comment(&form, can_edit_directly));
@@ -3190,6 +3196,7 @@ async fn add_page(
 
             system_code,
             media_type_code,
+            media_has_ss: false,
             max_layers,
             media_layers_json,
             systems_media_json,
@@ -3442,6 +3449,13 @@ async fn add_submit(
             matched.media_type.as_str(),
         )
     });
+    let matched_media_code = matched_selection
+        .map(|(_, media_type)| media_type)
+        .map(str::to_owned)
+        .unwrap_or_else(|| form.media_type.trim().to_owned());
+    if media_has_ss(&ref_data.all_media_types, &matched_media_code) {
+        populate_xbox_internal_serial(&mut form);
+    }
     let mut validation_form = form.clone();
     if !save_as_draft {
         if let Some(matched) = &add_match {
@@ -4666,6 +4680,25 @@ pub(crate) fn build_new_disc_changes(
     build_history_changes(form, None, all_media_types, all_systems, false)
 }
 
+fn populate_xbox_internal_serial(form: &mut DiscEditForm) {
+    let Some(text) = form.dmi.as_deref().filter(|text| !text.trim().is_empty()) else {
+        return;
+    };
+    let Ok(dmi) = disc_service::parse_binary_hex_input(text) else {
+        return;
+    };
+
+    let (mid, _, ringcode) = crate::routes::disc_view::parse_xbox_dmi(Some(&dmi));
+    let prefix_length = if ringcode.is_empty() { 5 } else { 6 };
+    let Some(prefix) = mid
+        .get(..prefix_length)
+        .filter(|prefix| prefix.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    else {
+        return;
+    };
+    form.internal_serial = Some(format!("{}-{}", &prefix[..2], &prefix[2..]));
+}
+
 fn derive_bca_mastering_tail(bytes: &[u8]) -> Option<String> {
     (bytes.len() >= 16).then(|| {
         bytes[bytes.len() - 16..]
@@ -4764,6 +4797,25 @@ fn attach_draft_form_snapshot(
 #[cfg(test)]
 mod operation_delta_tests {
     use super::*;
+
+    #[test]
+    fn xbox_internal_serial_is_derived_from_xmid_and_xemid() {
+        let mut xbox_dmi = vec![0u8; 0x804];
+        xbox_dmi[12..20].copy_from_slice(b"AB12301A");
+        let mut xbox_form = new_disc_form();
+        xbox_form.internal_serial = Some("MANUAL".to_string());
+        xbox_form.dmi = Some(format_compact_hex(&xbox_dmi));
+        populate_xbox_internal_serial(&mut xbox_form);
+        assert_eq!(xbox_form.internal_serial.as_deref(), Some("AB-123"));
+
+        let mut xbox360_dmi = vec![0u8; 0x804];
+        xbox360_dmi[48..52].copy_from_slice(&[1, 2, 3, 4]);
+        xbox360_dmi[68..80].copy_from_slice(b"AB123403E0BX");
+        let mut xbox360_form = new_disc_form();
+        xbox360_form.dmi = Some(format_compact_hex(&xbox360_dmi));
+        populate_xbox_internal_serial(&mut xbox360_form);
+        assert_eq!(xbox360_form.internal_serial.as_deref(), Some("AB-1234"));
+    }
 
     #[test]
     fn optional_binary_hex_fields_do_not_autofill_blank_values() {

@@ -1028,6 +1028,7 @@ fn build_review_template(
 
         system_code: system_code.to_string(),
         media_type_code: media_type_code.to_string(),
+        media_has_ss: disc_edit::media_has_ss(&ref_data.all_media_types, media_type_code),
         max_layers,
         media_layers_json: media_layers_json.to_string(),
         systems_media_json: systems_media_json.to_string(),

@@ -2168,7 +2168,7 @@ fn parse_header_rows_at_offset(data: &[u8], starting_row: usize) -> Vec<HeaderRo
         .collect()
 }
 
-fn parse_xbox_dmi(stored_dmi: Option<&[u8]>) -> (String, String, String) {
+pub(crate) fn parse_xbox_dmi(stored_dmi: Option<&[u8]>) -> (String, String, String) {
     const FILETIME_UNIX_EPOCH: u64 = 0x19DB1DED53E8000;
 
     let Some(payload) = stored_dmi.and_then(|data| data.get(4..)) else {

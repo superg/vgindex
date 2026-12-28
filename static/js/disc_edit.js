@@ -818,8 +818,20 @@ function applySystemFieldVisibility() {
 
 function applyMediaFieldVisibility() {
     var mediaSel = document.getElementById('media-select');
-    if (!mediaSel || typeof MEDIA_HAS_PIC === 'undefined' || typeof MEDIA_IS_CD === 'undefined') return;
+    if (!mediaSel || typeof MEDIA_HAS_PIC === 'undefined' || typeof MEDIA_IS_CD === 'undefined' || typeof MEDIA_HAS_SS === 'undefined') return;
     var code = mediaSel.value;
+    var internalSerial = document.querySelector('input[name="internal_serial"]');
+    var dmi = document.querySelector('textarea[name="dmi"]');
+    if (internalSerial) {
+        var hasSs = !!MEDIA_HAS_SS[code];
+        var hasDmi = dmi && dmi.value.trim() !== '';
+        internalSerial.disabled = hasSs && hasDmi;
+        if (hasSs && hasDmi) {
+            internalSerial.title = 'Derived from DMI';
+        } else {
+            internalSerial.removeAttribute('title');
+        }
+    }
     var extrasField = document.getElementById('extras-field');
     if (extrasField && typeof MEDIA_HAS_SS !== 'undefined') {
         var showExtras = !!MEDIA_HAS_SS[code] ||
@@ -854,6 +866,10 @@ function applyMediaFieldVisibility() {
     document.querySelectorAll('[data-media-flag="has_dmi"]').forEach(function (el) {
         setFormFieldVisible(el, showDmi);
     });
+    if (dmi && !dmi.dataset.internalSerialListener) {
+        dmi.addEventListener('input', applyMediaFieldVisibility);
+        dmi.dataset.internalSerialListener = 'true';
+    }
     document.querySelectorAll('[data-media-codes]').forEach(function (el) {
         var allowed = (el.getAttribute('data-media-codes') || '').split(/\s+/);
         setFormFieldVisible(el, allowed.indexOf(code) !== -1);

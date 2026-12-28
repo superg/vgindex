@@ -584,6 +584,7 @@ fn quick_search_clause(bind_idx: u32, hash_candidate_bind_idx: Option<u32>) -> S
         r#"({title_match}
              OR {title_foreign_match}
              OR {title_alternative_match}
+             OR LOWER(d.internal_serial) {serial_like}
              OR compact_disc_array_search(d.serial) {serial_like}"#
     );
 
@@ -1157,7 +1158,9 @@ fn normalize_letter_filter(letter: Option<&str>) -> String {
 fn normalize_disc_sort(sort: Option<&str>) -> String {
     match sort.unwrap_or("title").trim().to_ascii_lowercase().as_str() {
         "region" | "title" | "system" | "version" | "edition" | "language" | "serial"
-        | "status" | "added" | "modified" => sort.unwrap_or("title").trim().to_ascii_lowercase(),
+        | "internal_serial" | "status" | "added" | "modified" => {
+            sort.unwrap_or("title").trim().to_ascii_lowercase()
+        }
         _ => "title".to_string(),
     }
 }
@@ -1283,6 +1286,7 @@ struct DiscsTemplate {
     next_edition_order: String,
     next_language_order: String,
     next_serial_order: String,
+    next_internal_serial_order: String,
     next_status_order: String,
 }
 impl SiteConfig for DiscsTemplate {}
@@ -1611,6 +1615,7 @@ struct DiscRow {
     region_flags: Vec<RegionFlag>,
     language_flags: Vec<LangFlag>,
     serial: String,
+    internal_serial: String,
 }
 
 struct RegionFlag {
@@ -1741,6 +1746,7 @@ fn build_disc_csv(rows: &[RawDiscRow], flags_by_disc: &HashMap<i32, DiscFlags>) 
             "Edition",
             "Language",
             "Serial",
+            "Internal Serial",
             "Status",
         ],
     );
@@ -1800,6 +1806,7 @@ fn build_disc_csv(rows: &[RawDiscRow], flags_by_disc: &HashMap<i32, DiscFlags>) 
         } else {
             ""
         };
+        let internal_serial = row.internal_serial.as_deref().unwrap_or_default();
         let dumped_by_me = if row.dumped_by_me { "Yes" } else { "No" };
         let status = row.status.to_string();
 
@@ -1816,6 +1823,7 @@ fn build_disc_csv(rows: &[RawDiscRow], flags_by_disc: &HashMap<i32, DiscFlags>) 
                 edition,
                 &languages,
                 serial,
+                internal_serial,
                 &status,
             ],
         );
@@ -2741,6 +2749,7 @@ async fn discs_page_response(
             "language_sort.sort_value"
         }
         "serial" => "LOWER(arr_to_str(d.serial, ', '))",
+        "internal_serial" => "LOWER(d.internal_serial)",
         "status" => {
             "CASE d.status WHEN 'Verified' THEN 1 WHEN 'Unverified' THEN 2 WHEN 'Questionable' THEN 3 ELSE 4 END"
         }
@@ -3029,6 +3038,7 @@ async fn discs_page_response(
                 s.code AS system_code,
                 s.short_name AS system_short_name,
                 array_to_string(d.serial, ', ') AS serial,
+                d.internal_serial,
                 d.version,
                 array_to_string(d.edition, ', ') AS edition,
                 d.status,
@@ -3367,6 +3377,7 @@ async fn discs_page_response(
             } else {
                 String::new()
             },
+            internal_serial: r.internal_serial.unwrap_or_default(),
         });
     }
 
@@ -3478,6 +3489,7 @@ async fn discs_page_response(
             next_edition_order: next_order("edition"),
             next_language_order: next_order("language"),
             next_serial_order: next_order("serial"),
+            next_internal_serial_order: next_order("internal_serial"),
             next_status_order: next_order("status"),
         }
         .render()
@@ -3509,6 +3521,7 @@ struct RawDiscRow {
     system_code: String,
     system_short_name: String,
     serial: Option<String>,
+    internal_serial: Option<String>,
     version: Option<String>,
     edition: Option<String>,
     status: DiscStatus,
@@ -4126,8 +4139,7 @@ mod tests {
             .any(|line| line.trim() == "width: 1%;"));
         assert!(css.contains(".disc-table-scaler {\n    container-type: inline-size;"));
         assert!(flags_rule.contains("width: max-content;"));
-        assert!(flags_rule.contains("max-width: 40vw;"));
-        assert!(flags_rule.contains("max-width: 40cqi;"));
+        assert!(flags_rule.contains("max-width: 12rem;"));
         assert!(flags_rule.contains("flex-wrap: wrap;"));
         assert!(flags_rule.contains("justify-content: flex-start;"));
         assert!(css.contains(".disc-table td.language-col {\n    text-align: left;"));
@@ -4336,13 +4348,14 @@ mod tests {
     }
 
     #[test]
-    fn quick_search_clause_for_text_terms_uses_only_indexed_title_foreign_title_and_serial() {
+    fn quick_search_clause_for_text_terms_uses_only_indexed_titles_and_serials() {
         let clause = quick_search_clause(3, None);
 
         assert!(clause.contains("search_fold(d.title) LIKE"));
         assert!(clause.contains("search_fold(d.title_foreign) LIKE"));
         assert!(clause.contains("search_fold(d.title_alternative) LIKE"));
         assert!(clause.contains("replace(search_fold($3)"));
+        assert!(clause.contains("LOWER(d.internal_serial) LIKE"));
         assert!(clause.contains("compact_disc_array_search(d.serial) LIKE"));
         assert!(!clause.contains("disc_title"));
         assert!(!clause.contains("barcode"));

@@ -291,8 +291,7 @@ main > h3 {
     justify-content: flex-start;
     align-items: center;
     width: max-content;
-    max-width: 40vw;
-    max-width: 40cqi;
+    max-width: 12rem;
     line-height: 1;
     vertical-align: middle;
 }
@@ -311,7 +310,7 @@ main > h3 {
     font-weight: 600;
 }
 
-/* Ellipsis truncation for Edition and Serial */
+/* Ellipsis truncation for Edition, Serial, and Internal Serial */
 .disc-table .truncate {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -327,13 +326,18 @@ main > h3 {
     padding-right: 0.25rem;
 }
 .disc-table .edition-col {
-    width: 7.5rem;
-    max-width: 7.5rem;
+    width: 11rem;
+    max-width: 11rem;
     padding-left: 0.25rem;
 }
 .disc-table .serial-col  {
     width: 7rem;
     max-width: 7rem;
+    padding-right: 0;
+}
+.disc-table .internal-serial-col {
+    width: 8rem;
+    max-width: 8rem;
     padding-right: 0;
 }
 .disc-table .status-col {

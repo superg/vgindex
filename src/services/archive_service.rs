@@ -580,10 +580,12 @@ struct DatfileDisc {
     disc_number: Option<String>,
     disc_title: Option<String>,
     serial: Vec<String>,
+    internal_serial: Option<String>,
     version: Option<String>,
     category_name: String,
     media_type_code: String,
     rom_extension: String,
+    has_ss: bool,
     region_names: Vec<String>,
     language_codes: Vec<String>,
     dmi: Option<Vec<u8>>,
@@ -600,7 +602,7 @@ async fn generate_datfile_archive(
     let discs: Vec<DatfileDisc> = sqlx::query_as(
         "SELECT d.id, d.title,
                 d.filename_suffix, d.disc_number, d.disc_title,
-                d.serial, d.version,
+                d.serial, d.internal_serial, d.version,
                 COALESCE((
                     SELECT t.name
                     FROM disc_tags dt
@@ -611,7 +613,7 @@ async fn generate_datfile_archive(
                     LIMIT 1
                 ), c.name) AS category_name,
                 d.media_type_code,
-                mt.rom_extension,
+                mt.rom_extension, mt.has_ss,
                 ARRAY(SELECT r.name::TEXT FROM disc_regions dr JOIN regions r ON r.code = dr.region_code
                       WHERE dr.disc_id = d.id ORDER BY r.sort_order) AS region_names,
                 ARRAY(SELECT l.code::TEXT FROM disc_languages dl JOIN languages l ON l.code = dl.language_code
@@ -665,7 +667,7 @@ pub async fn generate_user_datfile(
     let discs: Vec<UserDatfileDisc> = sqlx::query_as(
         "SELECT d.id, d.title,
                 d.filename_suffix, d.disc_number, d.disc_title,
-                d.serial, d.version,
+                d.serial, d.internal_serial, d.version,
                 COALESCE((
                     SELECT t.name
                     FROM disc_tags dt
@@ -676,7 +678,7 @@ pub async fn generate_user_datfile(
                     LIMIT 1
                 ), c.name) AS category_name,
                 d.media_type_code,
-                mt.rom_extension,
+                mt.rom_extension, mt.has_ss,
                 ARRAY(SELECT r.name::TEXT FROM disc_regions dr JOIN regions r ON r.code = dr.region_code
                       WHERE dr.disc_id = d.id ORDER BY r.sort_order) AS region_names,
                 ARRAY(SELECT l.code::TEXT FROM disc_languages dl JOIN languages l ON l.code = dl.language_code
@@ -869,7 +871,13 @@ fn build_game_entry(
         name: game_name,
         description: game_description,
         category: disc.category_name.clone(),
-        serials: clean_dat_strings(&disc.serial),
+        serials: if disc.has_ss {
+            clean_dat_optional(disc.internal_serial.as_deref())
+                .into_iter()
+                .collect()
+        } else {
+            clean_dat_strings(&disc.serial)
+        },
         version: clean_dat_optional(disc.version.as_deref()),
         roms,
     }
@@ -1083,10 +1091,12 @@ mod tests {
             disc_number: None,
             disc_title: None,
             serial: vec![],
+            internal_serial: None,
             version: None,
             category_name: "Games".to_string(),
             media_type_code: media_type_code.to_string(),
             rom_extension: rom_extension.to_string(),
+            has_ss: false,
             region_names: vec![],
             language_codes: vec![],
             dmi: None,
@@ -1177,6 +1187,31 @@ mod tests {
 
         assert!(!game_xml.contains("\t\t<serial>"));
         assert!(!game_xml.contains("\t\t<version>"));
+    }
+
+    #[test]
+    fn has_ss_dat_serials_use_internal_serial() {
+        let mut has_ss_disc = dat_disc("xgd", "iso");
+        has_ss_disc.has_ss = true;
+        has_ss_disc.serial = vec!["OLD-DISC-SERIAL".to_string()];
+        has_ss_disc.internal_serial = Some("AB-123".to_string());
+        let has_ss_game = build_game_entry(
+            &has_ss_disc,
+            &[],
+            &[],
+            None,
+            &[],
+            &[],
+            false,
+        );
+        assert_eq!(has_ss_game.serials, vec!["AB-123"]);
+
+        let mut regular_disc = dat_disc("dvd5", "iso");
+        regular_disc.serial = vec!["DISC-SERIAL".to_string()];
+        regular_disc.internal_serial = Some("AB-123".to_string());
+        let regular_game =
+            build_game_entry(&regular_disc, &[], &[], None, &[], &[], false);
+        assert_eq!(regular_game.serials, vec!["DISC-SERIAL"]);
     }
 
     #[test]
