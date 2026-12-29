@@ -6,7 +6,7 @@
 <h3 class="downloads-page-title">{{ page_title }}</h3>
 {% if filter_disc_id.is_empty() %}
 <details open>
-    <summary></summary>
+    <summary aria-label="Filters"></summary>
     <form method="get" action="/queue" id="filter-form" class="queue-filter-form" data-compact-get>
         <label>
             <span>Status</span>

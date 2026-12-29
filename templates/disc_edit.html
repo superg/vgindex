@@ -399,9 +399,9 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
         <span class="inline-field-label">Disc Serials</span>
         <div id="serial-list" class="inline-field-values repeatable-inline-values">
             {% for s in serials %}
-            <input type="text" name="serial" value="{{ s.value }}"{% if !s.highlight.is_empty() %} class="item-{{ s.highlight }}"{% endif %}>
+            <input type="text" name="serial" aria-label="Serial" value="{{ s.value }}"{% if !s.highlight.is_empty() %} class="item-{{ s.highlight }}"{% endif %}>
             {% endfor %}
-            <input type="text" name="serial" value="">
+            <input type="text" name="serial" aria-label="Serial" value="">
             {% if self.has_annotations_for("serial") %}
             <div class="review-field-annotation review-field-annotation-combined">
                 {% for ann in self.annotations_for("serial") %}
@@ -421,26 +421,30 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
         <div id="edition-list" class="inline-field-values repeatable-inline-values">
             {% if is_add_mode && editions.is_empty() %}
             <div class="repeatable-inline-pair">
-                <input type="text" name="edition" autocomplete="off" value="">
+                <input type="text" name="edition" autocomplete="off" aria-label="Edition" value="">
                 <span class="repeatable-inline-pair-label">Foreign Edition</span>
-                <input type="text" name="edition_foreign" class="repeatable-inline-pair-input" value="" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
+                <input type="text" name="edition_foreign" aria-label="Edition (non-Latin)" class="repeatable-inline-pair-input" value="" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
             </div>
             {% else %}
             {% for e in editions %}
             {% if !is_add_mode || loop.first %}
             <div class="repeatable-inline-pair">
-                <input type="text" name="edition" autocomplete="off" value="{{ e.value }}"{% if !e.highlight.is_empty() %} class="item-{{ e.highlight }}"{% endif %}>
+                <input type="text" name="edition" autocomplete="off" aria-label="Edition" value="{{ e.value }}"{% if !e.highlight.is_empty() %} class="item-{{ e.highlight }}"{% endif %}>
                 <span class="repeatable-inline-pair-label">Foreign Edition</span>
-                <input type="text" name="edition_foreign" class="repeatable-inline-pair-input{% if !editions_foreign[loop.index0].highlight.is_empty() %} item-{{ editions_foreign[loop.index0].highlight }}{% endif %}" value="{{ editions_foreign[loop.index0].value }}" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
+                {% if let Some(f) = self.edition_foreign_at(loop.index0) %}
+                <input type="text" name="edition_foreign" aria-label="Edition (non-Latin)" class="repeatable-inline-pair-input{% if !f.highlight.is_empty() %} item-{{ f.highlight }}{% endif %}" value="{{ f.value }}" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
+                {% else %}
+                <input type="text" name="edition_foreign" aria-label="Edition (non-Latin)" class="repeatable-inline-pair-input" value="" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
+                {% endif %}
             </div>
             {% endif %}
             {% endfor %}
             {% endif %}
             {% if !is_add_mode %}
             <div class="repeatable-inline-pair">
-                <input type="text" name="edition" autocomplete="off" value="">
+                <input type="text" name="edition" autocomplete="off" aria-label="Edition" value="">
                 <span class="repeatable-inline-pair-label">Foreign Edition</span>
-                <input type="text" name="edition_foreign" class="repeatable-inline-pair-input" value="" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
+                <input type="text" name="edition_foreign" aria-label="Edition (non-Latin)" class="repeatable-inline-pair-input" value="" placeholder="Edition (Non-Latin)" title="Edition (Non-Latin)">
             </div>
             {% if self.has_annotations_for("edition") %}
             <div class="review-field-annotation review-field-annotation-combined">
@@ -473,9 +477,9 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
         <span class="inline-field-label">Barcodes</span>
         <div id="barcode-list" class="inline-field-values repeatable-inline-values">
             {% for b in barcodes %}
-            <input type="text" name="barcode" value="{{ b.value }}"{% if !b.highlight.is_empty() %} class="item-{{ b.highlight }}"{% endif %}>
+            <input type="text" name="barcode" aria-label="Barcode" value="{{ b.value }}"{% if !b.highlight.is_empty() %} class="item-{{ b.highlight }}"{% endif %}>
             {% endfor %}
-            <input type="text" name="barcode" value="">
+            <input type="text" name="barcode" aria-label="Barcode" value="">
             {% if self.has_annotations_for("barcode") %}
             <div class="review-field-annotation review-field-annotation-combined">
                 {% for ann in self.annotations_for("barcode") %}
@@ -493,7 +497,7 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
     <div class="inline-field{% if !self.highlight_class("version").is_empty() %} {{ self.highlight_class("version") }}{% endif %}" data-add-requires-system-media data-field-flag="has_version"{% if !show_version %} style="display:none"{% endif %}>
         <span class="inline-field-label">Version</span>
         <div class="inline-field-values">
-            <input type="text" name="version" class="short-code-input" value="{{ version }}" maxlength="64">
+            <input type="text" name="version" aria-label="Version" class="short-code-input" value="{{ version }}" maxlength="64">
             {% for ann in self.annotations_for("version") %}
             <div class="review-field-annotation">
                 <span class="review-field-annotation-label">{{ ann.label }}:</span>
@@ -508,7 +512,7 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
     <div id="error-count-field" class="inline-field{% if !self.highlight_class("error_count").is_empty() %} {{ self.highlight_class("error_count") }}{% endif %}" data-add-requires-system-media data-field-flag="has_error_count"{% if !show_error_count %} style="display:none"{% endif %}>
         <span class="inline-field-label">Error Count</span>
         <div class="inline-field-values">
-            <input type="number" name="error_count" class="short-code-input" value="{{ error_count }}">
+            <input type="number" name="error_count" aria-label="Error count" class="short-code-input" value="{{ error_count }}">
             {% for ann in self.annotations_for("error_count") %}
             <div class="review-field-annotation">
                 <span class="review-field-annotation-label">{{ ann.label }}:</span>
@@ -591,7 +595,7 @@ const CAN_ADD_RINGCODE_ENTRIES = {{ can_add_ringcode_entries }};
     <div class="inline-field{% if !self.highlight_class("universal_hash").is_empty() %} {{ self.highlight_class("universal_hash") }}{% endif %}" data-field-flag="has_universal_hash"{% if !show_universal_hash %} style="display:none"{% endif %}>
         <span class="inline-field-label">Universal Hash</span>
         <div class="inline-field-values">
-            <input type="text" name="universal_hash" value="{{ universal_hash }}">
+            <input type="text" name="universal_hash" aria-label="Universal hash" value="{{ universal_hash }}">
             {% for ann in self.annotations_for("universal_hash") %}
             <div class="review-field-annotation">
                 <span class="review-field-annotation-label">{{ ann.label }}:</span>

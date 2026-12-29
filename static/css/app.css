@@ -392,8 +392,13 @@ table.striped td {
 .about-footer {
     margin-top: 2rem;
     text-align: center;
-    opacity: 0.45;
+    color: var(--pico-muted-color);
     font-size: 0.75rem;
+}
+
+.about-footer a,
+.qa-answer a {
+    text-decoration: underline;
 }
 
 /* 404 page */
@@ -3803,7 +3808,7 @@ textarea.full-width-textarea {
     font-size: 0.9rem;
 }
 .validation-errors {
-    background: #ce7e7b;
+    background: #a94442;
 }
 .validation-result {
     font-weight: 600;
@@ -3854,6 +3859,7 @@ textarea.full-width-textarea {
 
 .maintenance-tabs {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     gap: 0.35rem;
     margin: 0 auto 0.7rem;
@@ -4756,8 +4762,8 @@ body:has(.submission-info) main.container > section h3 {
 .review-actions .btn-draft,
 .disc-edit .form-actions .btn-draft,
 .submission-info .btn-draft {
-    background-color: #d65a00;
-    border-color: #d65a00;
+    background-color: #b84d00;
+    border-color: #b84d00;
 }
 .review-actions .btn-comment {
     background-color: #525f7a;
@@ -4814,4 +4820,31 @@ body:has(.submission-info) main.container > section h3 {
 [data-theme="dark"] .clickable-row:focus-visible td {
     background-color: #212B38 !important;
     box-shadow: inset 0 1px 0 #506176, inset 0 -1px 0 #506176;
+}
+
+/* Phone widths: let the edit form's repeatable rows wrap instead of
+   stretching the page sideways. */
+@media (max-width: 600px) {
+    /* Fieldsets default to min-content width, which defeats the inner
+       .table-scroll wrappers. */
+    .disc-edit fieldset {
+        min-width: 0;
+    }
+    .disc-edit .repeatable-inline-field,
+    .disc-edit .disc-form-section-inline .repeatable-inline-field {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "label"
+            "values"
+            "add";
+    }
+    .disc-edit .repeatable-inline-field .inline-field-label {
+        text-align: left;
+    }
+    .disc-edit .repeatable-inline-values,
+    .disc-edit #edition-list .repeatable-inline-pair {
+        flex-wrap: wrap;
+        min-width: 0;
+        max-width: 100%;
+    }
 }
