@@ -725,6 +725,8 @@ pub fn sanitize_filename(s: &str) -> String {
         ("¡", ""),
         ("¿", ""),
         ("°", ""),
+        ("«", ""),
+        ("»", ""), // treat guillemets same as double quotation marks
     ];
     // Longer multi-char replacements first (order matters before single-char fallbacks).
     const FILESYSTEM_REPLACEMENTS: &[(&str, &str)] = &[
