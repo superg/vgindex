@@ -1,13 +1,18 @@
 {% extends "base.html" %}
 
 {% block title %}{{ base_rom_name }}{% endblock %}
-{% block description %}{{ system_name }} - {{ media_type }}{% endblock %}
+{% block description %}{{ base_rom_name }}: {{ system_name }} {{ media_type }} dump record with checksums, serials and disc data.{% endblock %}
+
+{% block head_meta %}
+<link rel="canonical" href="{{ self.base_url() }}/disc/{{ disc_id }}">
+<meta property="og:url" content="{{ self.base_url() }}/disc/{{ disc_id }}">
+{% endblock %}
 
 {% block content %}
 <div class="disc-view">
 <div class="disc-title-row{% if can_edit || can_view_history %} has-title-action{% endif %}{% if can_edit && can_view_history %} has-edit-action{% endif %}">
 <div class="disc-title-box">
-<h2>{{ title }}</h2>
+<h1 class="disc-view-title">{{ title }}</h1>
 {% if (show_title_foreign && !title_foreign.is_empty()) || (show_disc_title_foreign && !disc_title_foreign.is_empty()) %}
 <h2 class="foreign-title">{% if show_title_foreign && !title_foreign.is_empty() %}{{ title_foreign }}{% endif %}{% if show_disc_title_foreign && !disc_title_foreign.is_empty() %}{% if show_title_foreign && !title_foreign.is_empty() %}　{% endif %}({{ disc_title_foreign }}){% endif %}</h2>
 {% endif %}

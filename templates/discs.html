@@ -1,12 +1,18 @@
 {% extends "base.html" %}
 
 {% block title %}Discs{% endblock %}
+{% block description %}Browse dumped optical discs by system, region, language and serial, with verified checksums.{% endblock %}
+
+{% block head_meta %}
+<link rel="canonical" href="{{ self.base_url() }}/discs">
+<meta property="og:url" content="{{ self.base_url() }}/discs">
+{% endblock %}
 
 {% block content %}
 {% if !filter_dumper_name.is_empty() %}
-<h3 class="disc-page-title">Discs dumped by {{ filter_dumper_name }}</h3>
+<h1 class="disc-page-title">Discs dumped by {{ filter_dumper_name }}</h1>
 {% else %}
-<h3 class="disc-page-title">Disc Database</h3>
+<h1 class="disc-page-title">Disc Database</h1>
 {% endif %}
 
 <details class="filter-details" open>

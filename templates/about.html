@@ -1,9 +1,15 @@
 {% extends "base.html" %}
 
 {% block title %}About{% endblock %}
+{% block description %}What the disc preservation database is, what it stores, and how to dump your discs and contribute.{% endblock %}
+
+{% block head_meta %}
+<link rel="canonical" href="{{ self.base_url() }}/about">
+<meta property="og:url" content="{{ self.base_url() }}/about">
+{% endblock %}
 
 {% block content %}
-<h3 class="about-page-title">About</h3>
+<h1 class="about-page-title">About</h1>
 
 <div class="about-qa">
 

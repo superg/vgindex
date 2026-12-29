@@ -4,12 +4,14 @@ use std::sync::OnceLock;
 pub const DATA_DIR: &str = "./data";
 
 static SITE_NAME: OnceLock<String> = OnceLock::new();
+static BASE_URL: OnceLock<String> = OnceLock::new();
 static WIKI_URL: OnceLock<String> = OnceLock::new();
 static FORUM_URL: OnceLock<String> = OnceLock::new();
 static ASSET_VERSION: OnceLock<String> = OnceLock::new();
 
 pub fn init_site_config(config: &Config) {
     SITE_NAME.set(config.site_name.clone()).ok();
+    BASE_URL.set(config.base_url.clone()).ok();
     WIKI_URL.set(config.wiki_url.clone()).ok();
     FORUM_URL.set(config.forum_url.clone()).ok();
     ASSET_VERSION.set(config.asset_version.clone()).ok();
@@ -18,6 +20,10 @@ pub fn init_site_config(config: &Config) {
 pub trait SiteConfig {
     fn site_name(&self) -> &str {
         SITE_NAME.get().map(|s| s.as_str()).unwrap_or("localhost")
+    }
+    /// Public origin of the site, used for canonical and social preview URLs.
+    fn base_url(&self) -> &str {
+        BASE_URL.get().map(String::as_str).unwrap_or("")
     }
     fn wiki_url(&self) -> &str {
         WIKI_URL.get().map(|s| s.as_str()).unwrap_or("#")
