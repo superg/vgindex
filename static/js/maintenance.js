@@ -99,10 +99,9 @@ function initMaintenanceUserPicker() {
         selectedUsername.textContent = username;
         selectedSessions.textContent = sessions + (sessions === 1 ? ' app session' : ' app sessions');
         renameInput.value = username;
-        var encodedUserId = encodeURIComponent(option.value);
-        renameForm.action = '/maintenance/users/' + encodedUserId + '/rename';
-        logoutForm.action = '/maintenance/users/' + encodedUserId + '/logout';
-        deleteForm.action = '/maintenance/users/' + encodedUserId + '/delete';
+        renameForm.action = '/maintenance/users/' + option.value + '/rename';
+        logoutForm.action = '/maintenance/users/' + option.value + '/logout';
+        deleteForm.action = '/maintenance/users/' + option.value + '/delete';
         renameButton.disabled = false;
         logoutButton.disabled = false;
         selectedDeleteUsername = username;
