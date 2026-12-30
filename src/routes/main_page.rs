@@ -276,14 +276,15 @@ async fn rss_new_discs(State(state): State<AppState>) -> impl IntoResponse {
         });
 
     let base_url = &state.config.base_url;
-    let site_name = state.config.site_name.clone();
+    let base_url_xml = xml_escape(base_url);
+    let site_name = xml_escape(&state.config.site_name);
 
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0">
   <channel>
     <title>{site_name} - Recent Dumps</title>
-    <link>{base_url}</link>
+    <link>{base_url_xml}</link>
     <description>Recently added discs on {site_name}</description>
 "#
     );
@@ -292,7 +293,7 @@ async fn rss_new_discs(State(state): State<AppState>) -> impl IntoResponse {
         let regions: Vec<String> = disc.region_flags.iter().map(|r| r.code.to_uppercase()).collect();
         let region_prefix = if regions.is_empty() { String::new() } else { format!("[{}] ", regions.join(",")) };
         let title = xml_escape(&format!("[{}] {}{}", disc.system, region_prefix, disc.title));
-        let link = format!("{base_url}/disc/{}", disc.id);
+        let link = xml_escape(&format!("{base_url}/disc/{}", disc.id));
         let pub_date = disc
             .added_at_dt
             .map(|dt| dt.format("%a, %d %b %Y %H:%M:%S +0000").to_string())
@@ -331,14 +332,15 @@ async fn rss_recent_changes(State(state): State<AppState>) -> impl IntoResponse 
         });
 
     let base_url = &state.config.base_url;
-    let site_name = state.config.site_name.clone();
+    let base_url_xml = xml_escape(base_url);
+    let site_name = xml_escape(&state.config.site_name);
 
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0">
   <channel>
     <title>{site_name} - Recent Changes</title>
-    <link>{base_url}</link>
+    <link>{base_url_xml}</link>
     <description>Recently changed discs on {site_name}</description>
 "#
     );
@@ -347,7 +349,7 @@ async fn rss_recent_changes(State(state): State<AppState>) -> impl IntoResponse 
         let regions: Vec<String> = change.region_flags.iter().map(|r| r.code.to_uppercase()).collect();
         let region_prefix = if regions.is_empty() { String::new() } else { format!("[{}] ", regions.join(",")) };
         let title = xml_escape(&format!("[{}] {}{}", change.system, region_prefix, change.title));
-        let link = format!("{base_url}/disc/{}", change.id);
+        let link = xml_escape(&format!("{base_url}/disc/{}", change.id));
         let pub_date = change
             .modified_at_dt
             .map(|dt| dt.format("%a, %d %b %Y %H:%M:%S +0000").to_string())

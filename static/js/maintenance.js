@@ -34,7 +34,7 @@ function updateFlagPreview(select) {
     if (!preview) return;
 
     if (select.value) {
-        preview.src = '/static/flags/' + select.value + '.svg';
+        preview.src = '/static/flags/' + encodeURIComponent(select.value) + '.svg';
         preview.alt = select.value;
         preview.title = select.value;
         preview.hidden = false;
@@ -99,9 +99,10 @@ function initMaintenanceUserPicker() {
         selectedUsername.textContent = username;
         selectedSessions.textContent = sessions + (sessions === 1 ? ' app session' : ' app sessions');
         renameInput.value = username;
-        renameForm.action = '/maintenance/users/' + option.value + '/rename';
-        logoutForm.action = '/maintenance/users/' + option.value + '/logout';
-        deleteForm.action = '/maintenance/users/' + option.value + '/delete';
+        var encodedUserId = encodeURIComponent(option.value);
+        renameForm.action = '/maintenance/users/' + encodedUserId + '/rename';
+        logoutForm.action = '/maintenance/users/' + encodedUserId + '/logout';
+        deleteForm.action = '/maintenance/users/' + encodedUserId + '/delete';
         renameButton.disabled = false;
         logoutButton.disabled = false;
         selectedDeleteUsername = username;

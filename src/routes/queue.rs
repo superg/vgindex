@@ -403,7 +403,7 @@ async fn queue_list(
     )
     .await?;
 
-    let total_pages = (total_count + PAGE_SIZE - 1) / PAGE_SIZE;
+    let total_pages = total_count.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE;
 
     if page > total_pages.max(1) {
         return Ok(Redirect::to(&build_queue_url(QueueUrlOptions {

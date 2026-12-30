@@ -131,7 +131,10 @@ pub(crate) fn parse_news_feed(xml: &str) -> Result<Vec<NewsItem>, NewsError> {
         .filter(|node| node.is_element() && is_tag(*node, "entry"))
     {
         let title = child_text(entry, "title").unwrap_or_default();
-        let url = entry_link(entry).unwrap_or_default();
+        let url = entry_link(entry)
+            .as_deref()
+            .and_then(sanitize_news_url)
+            .unwrap_or_default();
         if title.is_empty() || url.is_empty() {
             continue;
         }
@@ -203,7 +206,287 @@ fn parse_atom_date(value: &str) -> Option<DateTime<Utc>> {
 fn clean_phpbb_feed_content(raw: &str, base_url: &str) -> String {
     let without_separator = strip_trailing_hr(raw.trim());
     let without_statistics = strip_trailing_statistics(without_separator).trim();
-    absolutize_html_urls(without_statistics, base_url)
+    sanitize_news_html(without_statistics, base_url)
+}
+
+fn sanitize_news_url(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > 2048 || trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    let parsed = reqwest::Url::parse(trimmed).ok()?;
+    match parsed.scheme() {
+        "http" | "https" => Some(parsed.to_string()),
+        _ => None,
+    }
+}
+
+fn sanitize_resolved_url(base: Option<&reqwest::Url>, value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > 2048 || trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    if trimmed.starts_with('#') {
+        return Some(trimmed.to_string());
+    }
+    let parsed = match reqwest::Url::parse(trimmed) {
+        Ok(url) => url,
+        Err(_) => base?.join(trimmed).ok()?,
+    };
+    match parsed.scheme() {
+        "http" | "https" => Some(parsed.to_string()),
+        _ => None,
+    }
+}
+
+fn escape_html_attr(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+fn is_drop_content_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "script" | "style" | "iframe" | "object" | "embed" | "svg" | "math" | "noscript" | "template"
+    )
+}
+
+fn is_allowed_news_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "p" | "br"
+            | "b"
+            | "strong"
+            | "i"
+            | "em"
+            | "u"
+            | "s"
+            | "del"
+            | "ins"
+            | "code"
+            | "pre"
+            | "ul"
+            | "ol"
+            | "li"
+            | "blockquote"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "a"
+            | "img"
+            | "span"
+            | "div"
+            | "hr"
+            | "sub"
+            | "sup"
+            | "small"
+    )
+}
+
+fn is_void_tag(tag: &str) -> bool {
+    matches!(tag, "br" | "hr" | "img")
+}
+
+fn parse_html_attributes(raw: &str) -> Vec<(String, String)> {
+    let mut attrs = Vec::new();
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+
+    while i < bytes.len() {
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+
+        let name_start = i;
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && bytes[i] != b'='
+            && bytes[i] != b'/'
+        {
+            i += 1;
+        }
+        if name_start == i {
+            i += 1;
+            continue;
+        }
+        let name = raw[name_start..i].to_ascii_lowercase();
+
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+
+        let value = if i < bytes.len() && bytes[i] == b'=' {
+            i += 1;
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < bytes.len() && (bytes[i] == b'"' || bytes[i] == b'\'') {
+                let quote = bytes[i];
+                i += 1;
+                let val_start = i;
+                while i < bytes.len() && bytes[i] != quote {
+                    i += 1;
+                }
+                let val = raw[val_start..i].to_string();
+                if i < bytes.len() {
+                    i += 1;
+                }
+                val
+            } else {
+                let val_start = i;
+                while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                raw[val_start..i].to_string()
+            }
+        } else {
+            String::new()
+        };
+
+        attrs.push((name, value));
+    }
+
+    attrs
+}
+
+fn sanitize_news_html(html: &str, base_url: &str) -> String {
+    let base = reqwest::Url::parse(base_url).ok();
+    let mut output = String::with_capacity(html.len());
+    let mut drop_stack: Vec<String> = Vec::new();
+    let mut remaining = html;
+
+    while let Some(lt) = remaining.find('<') {
+        if drop_stack.is_empty() {
+            let text = &remaining[..lt];
+            for ch in text.chars() {
+                match ch {
+                    '>' => output.push_str("&gt;"),
+                    _ => output.push(ch),
+                }
+            }
+        }
+
+        let after_lt = &remaining[lt..];
+        if after_lt.starts_with("<!--") {
+            if let Some(end) = after_lt[4..].find("-->") {
+                remaining = &after_lt[4 + end + 3..];
+                continue;
+            }
+            break;
+        }
+
+        let Some(gt) = after_lt.find('>') else {
+            if drop_stack.is_empty() {
+                output.push_str("&lt;");
+                output.push_str(&after_lt[1..].replace('<', "&lt;").replace('>', "&gt;"));
+            }
+            break;
+        };
+
+        let inner = after_lt[1..gt].trim();
+        remaining = &after_lt[gt + 1..];
+
+        if inner.is_empty() {
+            continue;
+        }
+
+        let (is_closing, tag_body) = if let Some(rest) = inner.strip_prefix('/') {
+            (true, rest.trim())
+        } else {
+            (false, inner)
+        };
+
+        let self_closing = !is_closing && tag_body.ends_with('/');
+        let tag_body = tag_body.strip_suffix('/').unwrap_or(tag_body).trim();
+        let name_end = tag_body
+            .find(|c: char| c.is_ascii_whitespace() || c == '/')
+            .unwrap_or(tag_body.len());
+        let tag_name = tag_body[..name_end].to_ascii_lowercase();
+
+        if tag_name.is_empty() || !tag_name.chars().all(|c| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+
+        if is_drop_content_tag(&tag_name) {
+            if is_closing {
+                if let Some(pos) = drop_stack.iter().rposition(|open| open == &tag_name) {
+                    drop_stack.truncate(pos);
+                }
+            } else if !self_closing {
+                drop_stack.push(tag_name);
+            }
+            continue;
+        }
+
+        if !drop_stack.is_empty() || !is_allowed_news_tag(&tag_name) {
+            continue;
+        }
+
+        if is_closing {
+            if !is_void_tag(&tag_name) {
+                output.push_str(&format!("</{tag_name}>"));
+            }
+            continue;
+        }
+
+        let attr_str = &tag_body[name_end..];
+        let attrs = parse_html_attributes(attr_str);
+
+        output.push('<');
+        output.push_str(&tag_name);
+        match tag_name.as_str() {
+            "a" => {
+                if let Some((_, href)) = attrs.iter().find(|(k, _)| k == "href") {
+                    if let Some(safe) = sanitize_resolved_url(base.as_ref(), href) {
+                        output.push_str(&format!(" href=\"{}\"", escape_html_attr(&safe)));
+                    }
+                }
+                if let Some((_, title)) = attrs.iter().find(|(k, _)| k == "title") {
+                    output.push_str(&format!(" title=\"{}\"", escape_html_attr(title)));
+                }
+                output.push_str(" rel=\"noopener noreferrer\"");
+            }
+            "img" => {
+                if let Some((_, src)) = attrs.iter().find(|(k, _)| k == "src") {
+                    if let Some(safe) = sanitize_resolved_url(base.as_ref(), src) {
+                        output.push_str(&format!(" src=\"{}\"", escape_html_attr(&safe)));
+                    }
+                }
+                if let Some((_, alt)) = attrs.iter().find(|(k, _)| k == "alt") {
+                    output.push_str(&format!(" alt=\"{}\"", escape_html_attr(alt)));
+                }
+                if let Some((_, title)) = attrs.iter().find(|(k, _)| k == "title") {
+                    output.push_str(&format!(" title=\"{}\"", escape_html_attr(title)));
+                }
+            }
+            _ => {}
+        }
+        if self_closing && is_void_tag(&tag_name) {
+            output.push_str(" />");
+        } else {
+            output.push('>');
+        }
+    }
+
+    if drop_stack.is_empty() {
+        for ch in remaining.chars() {
+            match ch {
+                '>' => output.push_str("&gt;"),
+                _ => output.push(ch),
+            }
+        }
+    }
+
+    output
 }
 
 fn strip_trailing_hr(value: &str) -> &str {
@@ -243,49 +526,6 @@ fn strip_suffix_ignore_ascii_case<'a>(value: &'a str, suffix: &str) -> Option<&'
     value[start..]
         .eq_ignore_ascii_case(suffix)
         .then_some(&value[..start])
-}
-
-fn absolutize_html_urls(html: &str, base_url: &str) -> String {
-    let Ok(base) = reqwest::Url::parse(base_url) else {
-        return html.to_string();
-    };
-
-    let mut output = String::with_capacity(html.len());
-    let mut remaining = html;
-    while let Some((attr_start, attr)) = next_url_attr(remaining) {
-        let value_start = attr_start + attr.len();
-        let Some(value_len) = remaining[value_start..].find('"') else {
-            break;
-        };
-        let value = &remaining[value_start..value_start + value_len];
-        output.push_str(&remaining[..value_start]);
-        output.push_str(&resolve_html_url(&base, value));
-        output.push('"');
-        remaining = &remaining[value_start + value_len + 1..];
-    }
-    output.push_str(remaining);
-    output
-}
-
-fn next_url_attr(html: &str) -> Option<(usize, &'static str)> {
-    [
-        ("href=\"", html.find("href=\"")),
-        ("src=\"", html.find("src=\"")),
-    ]
-    .into_iter()
-    .filter_map(|(attr, pos)| pos.map(|pos| (pos, attr)))
-    .min_by_key(|(pos, _)| *pos)
-}
-
-fn resolve_html_url(base: &reqwest::Url, value: &str) -> String {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.starts_with('#') {
-        return value.to_string();
-    }
-
-    base.join(trimmed)
-        .map(|url| url.to_string())
-        .unwrap_or_else(|_| value.to_string())
 }
 
 #[cfg(test)]
@@ -336,9 +576,38 @@ mod tests {
         assert_eq!(items[0].url, "https://forum.example/viewtopic.php?p=6#p6");
         assert_eq!(
             items[0].content_html,
-            r#"<p>Body 6</p><a href="https://forum.example/viewtopic.php?t=6">Thread</a>"#
+            r#"<p>Body 6</p><a href="https://forum.example/viewtopic.php?t=6" rel="noopener noreferrer">Thread</a>"#
         );
         assert_eq!(items[4].title, "News 2");
+    }
+
+    #[test]
+    fn sanitizes_dangerous_html_and_urls_in_news_feed() {
+        let xml = r#"
+            <feed xmlns="http://www.w3.org/2005/Atom">
+                <entry>
+                    <author><name>Alice</name></author>
+                    <updated>2026-03-04T05:06:07+00:00</updated>
+                    <link href="https://forum.example/viewtopic.php?p=1#p1" />
+                    <title>XSS check</title>
+                    <content><![CDATA[<p onclick="alert(1)">Hi</p><script>alert(1)</script><style>body{display:none}</style><a href="javascript:alert(1)">bad</a><img src="/a.png" onerror="alert(1)" alt="pic">]]></content>
+                </entry>
+                <entry>
+                    <author><name>Bob</name></author>
+                    <updated>2026-03-04T05:06:08+00:00</updated>
+                    <link href="javascript:alert(1)" />
+                    <title>Bad link</title>
+                    <content><![CDATA[<p>Ignored</p>]]></content>
+                </entry>
+            </feed>
+        "#;
+
+        let items = parse_news_feed(xml).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            items[0].content_html,
+            r#"<p>Hi</p><a rel="noopener noreferrer">bad</a><img src="https://forum.example/a.png" alt="pic">"#
+        );
     }
 
     #[test]

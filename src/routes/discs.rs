@@ -1711,11 +1711,12 @@ fn append_csv_row(output: &mut String, fields: &[&str]) {
             output.push(',');
         }
         output.push('"');
-        if field
-            .trim_start()
-            .chars()
-            .next()
-            .is_some_and(|character| matches!(character, '=' | '+' | '-' | '@'))
+        if field.starts_with(['\t', '\r'])
+            || field
+                .trim_start()
+                .chars()
+                .next()
+                .is_some_and(|character| matches!(character, '=' | '+' | '-' | '@'))
         {
             output.push('\'');
         }

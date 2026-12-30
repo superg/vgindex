@@ -2081,7 +2081,9 @@ fn allowed_html_tag(s: &str) -> Option<usize> {
             .strip_prefix('/')
             .is_some_and(|path| path.starts_with(|c: char| c.is_ascii_alphanumeric()));
         let web = url.starts_with("http://") || url.starts_with("https://");
-        if (site || web) && !url.contains(|c: char| c == '"' || c.is_whitespace()) {
+        if (site || web)
+            && !url.contains(|c: char| c == '"' || c == '\'' || c.is_whitespace() || c.is_control())
+        {
             return Some(end + 1);
         }
     }
