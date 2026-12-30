@@ -14,7 +14,7 @@ use axum::{middleware, Router};
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::Duration;
-use tower_http::services::ServeDir;
+use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
 use crate::config::Config;
@@ -107,6 +107,8 @@ async fn main() {
 
     let app = Router::new()
         .merge(dynamic_routes)
+        .merge(routes::seo::routes())
+        .route_service("/favicon.ico", ServeFile::new("static/favicon.ico"))
         .nest_service("/static", ServeDir::new("static"))
         .layer(middleware::from_fn(routes::canonical_url_middleware))
         .layer(TraceLayer::new_for_http())
