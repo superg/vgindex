@@ -87,6 +87,9 @@ impl NewsCache {
             Err(err) => {
                 if let Some(items) = stale {
                     tracing::warn!("Failed to refresh news feed; using stale cache: {err}");
+                    // Back off for one TTL so a failing upstream is not re-fetched
+                    // (and each request stalled by the timeout) on every page view.
+                    self.inner.write().await.loaded_at = Some(Instant::now());
                     Ok(items)
                 } else {
                     Err(err)
@@ -519,13 +522,11 @@ fn strip_trailing_statistics(value: &str) -> &str {
 }
 
 fn strip_suffix_ignore_ascii_case<'a>(value: &'a str, suffix: &str) -> Option<&'a str> {
-    if value.len() < suffix.len() {
-        return None;
-    }
-    let start = value.len() - suffix.len();
-    value[start..]
-        .eq_ignore_ascii_case(suffix)
-        .then_some(&value[..start])
+    let start = value.len().checked_sub(suffix.len())?;
+    // `get` returns None when `start` falls inside a multi-byte character,
+    // instead of panicking on the slice.
+    let tail = value.get(start..)?;
+    tail.eq_ignore_ascii_case(suffix).then_some(&value[..start])
 }
 
 #[cfg(test)]
@@ -668,6 +669,47 @@ mod tests {
             .unwrap();
 
         assert_eq!(items[0].title, "stale");
+    }
+
+    #[tokio::test]
+    async fn cache_backs_off_after_failed_refresh() {
+        let cache = NewsCache::new(Duration::from_secs(60));
+        cache
+            .get_with_loader(|| async { Ok(vec![sample_item("stale")]) })
+            .await
+            .unwrap();
+        // Force the entry to look expired so the next call tries to refresh.
+        cache.inner.write().await.loaded_at = Some(Instant::now() - Duration::from_secs(120));
+
+        let calls = AtomicUsize::new(0);
+        let first = cache
+            .get_with_loader(|| async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(NewsError::Message("refresh failed".into()))
+            })
+            .await
+            .unwrap();
+        let second = cache
+            .get_with_loader(|| async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(NewsError::Message("refresh failed".into()))
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(first[0].title, "stale");
+        assert_eq!(second[0].title, "stale");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn strips_trailing_hr_after_multibyte_text_without_panicking() {
+        assert_eq!(strip_trailing_hr("€€"), "€€");
+        assert_eq!(strip_trailing_hr("Preis: 5€<hr />"), "Preis: 5€");
+        assert_eq!(
+            clean_phpbb_feed_content("日本語のニュース", "https://forum.example/"),
+            "日本語のニュース"
+        );
     }
 
     #[tokio::test]
