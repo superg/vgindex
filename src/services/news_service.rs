@@ -87,6 +87,9 @@ impl NewsCache {
             Err(err) => {
                 if let Some(items) = stale {
                     tracing::warn!("Failed to refresh news feed; using stale cache: {err}");
+                    // Back off for one TTL so a failing upstream is not re-fetched
+                    // (and each request stalled by the timeout) on every page view.
+                    self.inner.write().await.loaded_at = Some(Instant::now());
                     Ok(items)
                 } else {
                     Err(err)
@@ -131,7 +134,9 @@ pub(crate) fn parse_news_feed(xml: &str) -> Result<Vec<NewsItem>, NewsError> {
         .filter(|node| node.is_element() && is_tag(*node, "entry"))
     {
         let title = child_text(entry, "title").unwrap_or_default();
-        let url = entry_link(entry).unwrap_or_default();
+        let url = entry_link(entry)
+            .filter(|url| is_http_url(url))
+            .unwrap_or_default();
         if title.is_empty() || url.is_empty() {
             continue;
         }
@@ -236,11 +241,11 @@ fn strip_trailing_statistics(value: &str) -> &str {
 }
 
 fn strip_suffix_ignore_ascii_case<'a>(value: &'a str, suffix: &str) -> Option<&'a str> {
-    if value.len() < suffix.len() {
-        return None;
-    }
-    let start = value.len() - suffix.len();
-    value[start..]
+    let start = value.len().checked_sub(suffix.len())?;
+    // `get` returns None when `start` falls inside a multi-byte character,
+    // instead of panicking on the slice.
+    value
+        .get(start..)?
         .eq_ignore_ascii_case(suffix)
         .then_some(&value[..start])
 }
@@ -283,9 +288,16 @@ fn resolve_html_url(base: &reqwest::Url, value: &str) -> String {
         return value.to_string();
     }
 
+    // Anything that does not resolve to an http(s) URL (e.g. `javascript:`) is dropped.
     base.join(trimmed)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https"))
         .map(|url| url.to_string())
-        .unwrap_or_else(|_| value.to_string())
+        .unwrap_or_else(|| "#".to_string())
+}
+
+fn is_http_url(value: &str) -> bool {
+    reqwest::Url::parse(value.trim()).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
 }
 
 #[cfg(test)]
@@ -399,6 +411,73 @@ mod tests {
             .unwrap();
 
         assert_eq!(items[0].title, "stale");
+    }
+
+    #[tokio::test]
+    async fn cache_backs_off_after_failed_refresh() {
+        let cache = NewsCache::new(Duration::from_secs(60));
+        cache
+            .get_with_loader(|| async { Ok(vec![sample_item("stale")]) })
+            .await
+            .unwrap();
+        // Force the entry to look expired so the next call tries to refresh.
+        cache.inner.write().await.loaded_at = Some(Instant::now() - Duration::from_secs(120));
+
+        let calls = AtomicUsize::new(0);
+        let first = cache
+            .get_with_loader(|| async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(NewsError::Message("refresh failed".into()))
+            })
+            .await
+            .unwrap();
+        let second = cache
+            .get_with_loader(|| async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(NewsError::Message("refresh failed".into()))
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(first[0].title, "stale");
+        assert_eq!(second[0].title, "stale");
+        // Only the first call reaches the loader; the second is within the back-off.
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+
+    #[test]
+    fn strips_trailing_hr_after_multibyte_text_without_panicking() {
+        assert_eq!(strip_trailing_hr("€€"), "€€");
+        assert_eq!(strip_trailing_hr("Preis: 5€<hr />"), "Preis: 5€");
+        assert_eq!(
+            clean_phpbb_feed_content("日本語のニュース", "https://forum.example/"),
+            "日本語のニュース"
+        );
+    }
+
+
+    #[test]
+    fn drops_non_http_urls() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry>
+                <published>2026-05-01T12:00:00+00:00</published>
+                <link href="javascript:alert(1)" />
+                <title>Bad entry link</title>
+            </entry>
+            <entry>
+                <published>2026-05-02T12:00:00+00:00</published>
+                <link href="https://forum.example/viewtopic.php?p=1" />
+                <title>Good</title>
+                <content type="html"><![CDATA[<a href="javascript:alert(1)">x</a><img src="data:text/html,x">]]></content>
+            </entry>
+        </feed>"#;
+
+        let items = parse_news_feed(xml).unwrap();
+
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "Good");
+        assert_eq!(items[0].content_html, r##"<a href="#">x</a><img src="#">"##);
     }
 
     #[tokio::test]
