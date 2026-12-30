@@ -34,7 +34,7 @@ function updateFlagPreview(select) {
     if (!preview) return;
 
     if (select.value) {
-        preview.src = '/static/flags/' + select.value + '.svg';
+        preview.src = '/static/flags/' + encodeURIComponent(select.value) + '.svg';
         preview.alt = select.value;
         preview.title = select.value;
         preview.hidden = false;
