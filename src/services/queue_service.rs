@@ -2694,7 +2694,7 @@ pub async fn list_submissions(
     page: i64,
     page_size: i64,
 ) -> AppResult<Vec<SubmissionListRow>> {
-    let offset = (page - 1) * page_size;
+    let offset = page.saturating_sub(1).saturating_mul(page_size);
     let mut conditions = vec!["1=1".to_string()];
     let mut idx = 0u32;
 

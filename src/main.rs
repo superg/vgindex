@@ -73,7 +73,11 @@ async fn main() {
     let state = AppState {
         pool: pool.clone(),
         config: Arc::new(config.clone()),
-        http: reqwest::Client::new(),
+        http: reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(15))
+            .build()
+            .expect("Failed to build HTTP client"),
         edition_suggestions: services::disc_service::EditionSuggestionsCache::new(
             Duration::from_secs(60 * 60 * 24),
         ),

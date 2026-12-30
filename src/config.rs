@@ -84,15 +84,23 @@ fn trim_url(value: String) -> String {
 pub fn host_from_url(url: &str) -> String {
     let without_scheme = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
     let authority = without_scheme.split('/').next().unwrap_or(without_scheme);
-    authority
+    let authority = authority
         .rsplit_once('@')
         .map(|(_, host)| host)
-        .unwrap_or(authority)
-        .split(':')
-        .next()
-        .unwrap_or(authority)
-        .trim_start_matches("www.")
-        .to_string()
+        .unwrap_or(authority);
+    let host = if let Some(rest) = authority.strip_prefix('[') {
+        rest.split(']')
+            .next()
+            .map(|addr| format!("[{addr}]"))
+            .unwrap_or_else(|| authority.to_string())
+    } else {
+        authority
+            .split(':')
+            .next()
+            .unwrap_or(authority)
+            .to_string()
+    };
+    host.trim_start_matches("www.").to_string()
 }
 
 impl Config {

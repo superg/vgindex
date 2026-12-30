@@ -70,7 +70,7 @@ fn format_size(bytes: i64) -> String {
         unit += 1;
     }
     if unit == 0 {
-        format!("{bytes} B")
+        format!("{} B", bytes.max(0))
     } else {
         format!("{value:.2} {}", UNITS[unit])
     }

@@ -36,7 +36,10 @@ async fn list_have(
     RequireAuth(user): RequireAuth,
     Path(params): Path<HashMap<String, String>>,
 ) -> AppResult<impl IntoResponse> {
-    ensure_self(&user, &params["username"])?;
+    let username = params
+        .get("username")
+        .ok_or_else(|| AppError::BadRequest("Missing username".into()))?;
+    ensure_self(&user, username)?;
     let syscode = params.get("syscode").map(|code| code.trim().to_ascii_uppercase());
     let discs = disc_service::list_dumped_discs(
         &state.pool,
@@ -60,7 +63,10 @@ async fn list_cues(
     RequireAuth(user): RequireAuth,
     Path(params): Path<HashMap<String, String>>,
 ) -> AppResult<impl IntoResponse> {
-    ensure_self(&user, &params["username"])?;
+    let username = params
+        .get("username")
+        .ok_or_else(|| AppError::BadRequest("Missing username".into()))?;
+    ensure_self(&user, username)?;
     let syscode = params.get("syscode").map(|code| code.trim().to_ascii_uppercase());
     let files: Vec<(String, String)> = disc_service::list_dumped_discs(
         &state.pool,
@@ -103,7 +109,10 @@ async fn list_datfile(
     RequireAuth(user): RequireAuth,
     Path(params): Path<HashMap<String, String>>,
 ) -> AppResult<impl IntoResponse> {
-    ensure_self(&user, &params["username"])?;
+    let username = params
+        .get("username")
+        .ok_or_else(|| AppError::BadRequest("Missing username".into()))?;
+    ensure_self(&user, username)?;
     let syscode = params.get("syscode").map(|code| code.trim().to_ascii_uppercase());
     let metadata = archive_service::ArchiveMetadata::from_site_url(&state.config.site_url);
     let archive = archive_service::generate_user_datfile(
