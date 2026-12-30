@@ -9,11 +9,7 @@
     <meta property="og:description" content="{% block description %}Disc preservation project, featuring a database of verified checksums and metadata for video games and game-related media on optical discs.{% endblock %}" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="{{ self.site_name() }}" />
-    <meta property="og:image" content="{{ self.base_url() }}/static/images/branding/og.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="{{ self.site_name() }} disc preservation database">
-    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:card" content="summary">
     {% block head_meta %}{% endblock %}
     <link rel="alternate" type="application/rss+xml" title="Recent Dumps" href="/rss/recent-dumps">
     <link rel="alternate" type="application/rss+xml" title="Recent Changes" href="/rss/recent-changes">
