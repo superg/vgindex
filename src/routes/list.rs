@@ -76,7 +76,10 @@ async fn list_cues(
     })
     .collect();
     let system_name = match syscode.as_deref() {
-        Some(code) => format!(" - {}", disc_service::get_system(&state.pool, code).await?.dat_system_name()),
+        Some(code) => format!(
+            " - {}",
+            sanitize_filename(&disc_service::get_system(&state.pool, code).await?.dat_system_name())
+        ),
         None => String::new(),
     };
     let disposition = format!(

@@ -2081,7 +2081,9 @@ fn allowed_html_tag(s: &str) -> Option<usize> {
             .strip_prefix('/')
             .is_some_and(|path| path.starts_with(|c: char| c.is_ascii_alphanumeric()));
         let web = url.starts_with("http://") || url.starts_with("https://");
-        if (site || web) && !url.contains(|c: char| c == '"' || c.is_whitespace()) {
+        if (site || web)
+            && !url.contains(|c: char| c == '"' || c.is_whitespace() || c.is_control())
+        {
             return Some(end + 1);
         }
     }
@@ -2635,6 +2637,7 @@ mod tests {
             "<a href=/disc/1/>x</a>",
             r#"<a href="/disc/1/">x</a>"#,
             r#"<a href="https://redump.info/">x</a>"#,
+            r#"<a href="https://en.wikipedia.org/wiki/Assassin's_Creed">x</a>"#,
         ] {
             assert_eq!(format_comments(link), link);
         }

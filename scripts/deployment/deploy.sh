@@ -21,6 +21,11 @@ if [[ -z "${IMAGE_TAG:-}" ]]; then
     exit 1
 fi
 
+if [[ ! "$IMAGE_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "ERROR: IMAGE_TAG contains invalid characters: $IMAGE_TAG" >&2
+    exit 1
+fi
+
 if [[ ! -f "$ENV_FILE" ]]; then
     echo "ERROR: env file not found at $ENV_FILE" >&2
     exit 1

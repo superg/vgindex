@@ -134,13 +134,15 @@ impl Config {
                 .unwrap_or_else(|_| "changeme-app-oidc".into()),
             database_url: format!(
                 "postgres://{}:{}@{}:{}/{}",
-                env::var("POSTGRES_USER").expect("POSTGRES_USER must be set"),
-                env::var("POSTGRES_PASSWORD").expect("POSTGRES_PASSWORD must be set"),
+                urlencoding::encode(&env::var("POSTGRES_USER").expect("POSTGRES_USER must be set")),
+                urlencoding::encode(
+                    &env::var("POSTGRES_PASSWORD").expect("POSTGRES_PASSWORD must be set")
+                ),
                 env::var("POSTGRES_HOST").unwrap_or_else(|_| "localhost".into()),
                 env_nonempty("POSTGRES_PORT")
                     .or_else(|| env_nonempty("POSTGRES_DIRECT_PORT"))
                     .unwrap_or_else(|| "5432".into()),
-                env::var("POSTGRES_DB").expect("POSTGRES_DB must be set"),
+                urlencoding::encode(&env::var("POSTGRES_DB").expect("POSTGRES_DB must be set")),
             ),
             port: env::var("APP_PORT")
                 .expect("APP_PORT must be set")
