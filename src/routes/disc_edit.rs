@@ -260,6 +260,14 @@ pub(crate) struct DiscEditTemplate {
 impl SiteConfig for DiscEditTemplate {}
 
 impl DiscEditTemplate {
+    /// Stored data can hold fewer foreign editions than editions, so look up
+    /// by index instead of assuming the two lists line up.
+    fn edition_foreign_at(&self, index: &usize) -> Option<&HighlightedValue> {
+        self.editions_foreign.get(*index)
+    }
+}
+
+impl DiscEditTemplate {
     pub fn ring_codes_display_json(&self) -> String {
         let Ok(mut entries) = serde_json::from_str::<serde_json::Value>(&self.ring_codes_json)
         else {

@@ -2099,7 +2099,7 @@ async fn discs_page_response(
     } else {
         query.page.unwrap_or(1).max(1)
     };
-    let offset = (page - 1) * PAGE_SIZE;
+    let offset = (page - 1).saturating_mul(PAGE_SIZE);
     let can_view_disabled_discs = user.can_view_disabled_discs();
 
     let filter_system = normalize_system_filter(query.system.as_deref());

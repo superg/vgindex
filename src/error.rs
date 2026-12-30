@@ -24,6 +24,15 @@ pub enum AppError {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
+        // PostgreSQL rejects NUL bytes in text values (SQLSTATE 22021). That is
+        // malformed client input, not a server fault.
+        if let AppError::Database(sqlx::Error::Database(e)) = &self {
+            if e.code().as_deref() == Some("22021") {
+                return (StatusCode::BAD_REQUEST, "Bad request: invalid characters")
+                    .into_response();
+            }
+        }
+
         let status = match &self {
             AppError::NotFound => StatusCode::NOT_FOUND,
             AppError::Unauthorized => StatusCode::UNAUTHORIZED,
