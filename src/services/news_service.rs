@@ -242,9 +242,9 @@ fn sanitize_resolved_url(base: Option<&reqwest::Url>, value: &str) -> Option<Str
     }
 }
 
+// `&` is left alone: the values come from HTML, so entities are already encoded.
 fn escape_html_attr(value: &str) -> String {
     value
-        .replace('&', "&amp;")
         .replace('"', "&quot;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -384,7 +384,18 @@ fn sanitize_news_html(html: &str, base_url: &str) -> String {
                 remaining = &after_lt[4 + end + 3..];
                 continue;
             }
+            // Browsers treat an unterminated comment as running to the end.
+            remaining = "";
             break;
+        }
+
+        // A `<` that does not start a tag is plain text, e.g. "1 < 2".
+        if !after_lt[1..].starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '/' | '!' | '?')) {
+            if drop_stack.is_empty() {
+                output.push_str("&lt;");
+            }
+            remaining = &after_lt[1..];
+            continue;
         }
 
         let Some(gt) = after_lt.find('>') else {
@@ -424,6 +435,11 @@ fn sanitize_news_html(html: &str, base_url: &str) -> String {
                 if let Some(pos) = drop_stack.iter().rposition(|open| open == &tag_name) {
                     drop_stack.truncate(pos);
                 }
+            } else if matches!(tag_name.as_str(), "script" | "style") {
+                // Raw text: a `<` inside is not markup, so skip to the end tag.
+                let close = format!("</{tag_name}");
+                let end = remaining.to_ascii_lowercase().find(&close);
+                remaining = end.map_or("", |end| &remaining[end..]);
             } else if !self_closing {
                 drop_stack.push(tag_name);
             }
@@ -612,6 +628,22 @@ mod tests {
     }
 
     #[test]
+    fn sanitizer_preserves_entities_and_surrounding_text() {
+        let clean = |html| sanitize_news_html(html, "https://forum.example/");
+        assert_eq!(
+            clean(r#"<a href="/v.php?f=1&amp;t=2" title="A &amp; B">x</a>"#),
+            r#"<a href="https://forum.example/v.php?f=1&amp;t=2" title="A &amp; B" rel="noopener noreferrer">x</a>"#
+        );
+        assert_eq!(clean("<p>1 < 2 and 3 > 2</p>"), "<p>1 &lt; 2 and 3 &gt; 2</p>");
+        assert_eq!(clean("<script>if(a<b)x()</script><p>after</p>"), "<p>after</p>");
+        assert_eq!(clean("<p>a</p><!-- open <p>b</p>"), "<p>a</p>");
+        assert_eq!(
+            clean(r#"<a href="&#106;avascript:alert(1)">x</a>"#),
+            r#"<a href="https://forum.example/&#106;avascript:alert(1)" rel="noopener noreferrer">x</a>"#
+        );
+    }
+
+    #[test]
     fn falls_back_to_updated_when_published_is_missing() {
         let xml = r#"
             <feed xmlns="http://www.w3.org/2005/Atom">
@@ -699,7 +731,8 @@ mod tests {
 
         assert_eq!(first[0].title, "stale");
         assert_eq!(second[0].title, "stale");
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        // Only the first call reaches the loader; the second is within the back-off.
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     #[test]
