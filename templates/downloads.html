@@ -1,9 +1,15 @@
 {% extends "base.html" %}
 
 {% block title %}Downloads{% endblock %}
+{% block description %}Download DAT files, cuesheets and SBI files for every system in the disc preservation database.{% endblock %}
+
+{% block head_meta %}
+<link rel="canonical" href="{{ self.base_url() }}/downloads">
+<meta property="og:url" content="{{ self.base_url() }}/downloads">
+{% endblock %}
 
 {% block content %}
-<h3 class="downloads-page-title">Downloads</h3>
+<h1 class="downloads-page-title">Downloads</h1>
 <p class="downloads-page-desc">Download datfiles, cuesheets, and SBI archives for each system.</p>
 
 {% match download_pack_version %}
