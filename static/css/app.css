@@ -91,6 +91,22 @@ footer.container p {
     border-color: rgba(255, 255, 255, 0.1);
 }
 
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+main > h1:not(.visually-hidden) {
+    --pico-color: var(--pico-h3-color);
+    color: var(--pico-h3-color);
+    line-height: 1.175;
+}
+
+main > h1:not(.visually-hidden),
 main > h3 {
     font-size: 1.22rem;
     font-weight: 600;
@@ -1194,7 +1210,11 @@ nav[aria-label="Pagination"] ul {
     --disc-aux-max-width: clamp(24rem, 34vw, 48rem);
     font-size: 0.7rem;
 }
-.disc-view h2 { font-size: 1rem; text-align: center; margin-bottom: 0; font-weight: 600; }
+.disc-view h1.disc-view-title {
+    color: var(--pico-h2-color);
+    line-height: 1.15;
+}
+.disc-view :is(h1.disc-view-title, h2) { font-size: 1rem; text-align: center; margin-bottom: 0; font-weight: 600; }
 .disc-view h3 { font-size: 0.9rem; text-align: center; margin-bottom: 0.15rem; margin-top: 0.2rem; }
 .disc-view h4 { font-size: 0.78rem; margin-bottom: 0.15rem; }
 /* Center sections and their tables */
@@ -1798,7 +1818,7 @@ nav[aria-label="Pagination"] ul {
 }
 
 /* Foreign title — sits directly under main h2, same size as section headings */
-.disc-view h2.foreign-title {
+.disc-view :is(h1.disc-view-title, h2).foreign-title {
     margin-top: 0.15rem;
     font-size: 0.9rem;
     color: var(--pico-muted-color);

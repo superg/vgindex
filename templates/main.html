@@ -2,7 +2,14 @@
 
 {% block title %}Home{% endblock %}
 
+{% block head_meta %}
+<link rel="canonical" href="{{ self.base_url() }}/">
+<meta property="og:url" content="{{ self.base_url() }}/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"{{ self.site_name() }}","url":"{{ self.base_url() }}/","description":"Disc preservation database with verified checksums, serials and metadata for optical media."}</script>
+{% endblock %}
+
 {% block content %}
+<h1 class="visually-hidden">{{ self.site_name() }} disc preservation database</h1>
 <div class="home-sections">
     <div class="home-data-column">
     <section class="home-recent-dumps">
