@@ -132,6 +132,8 @@
 		Disallow: /cues/
 		Disallow: /sbi/
 		Disallow: /list/
+
+		Sitemap: {$APP_PUBLIC_URL}/sitemap.xml
 		ROBOTS 200
 	import crawler_guard_app
 	reverse_proxy {$APP_UPSTREAM_HOST}:{$APP_UPSTREAM_PORT}

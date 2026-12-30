@@ -9,6 +9,7 @@ pub mod list;
 pub mod main_page;
 pub mod maintenance;
 pub mod queue;
+pub mod seo;
 pub mod statistics;
 
 use askama::Template;
